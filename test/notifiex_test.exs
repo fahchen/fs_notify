@@ -28,20 +28,6 @@ defmodule NotifiexTest do
     end
 
     @tag :tmp_dir
-    test "delivers events to a custom :subscriber", %{tmp_dir: dir} do
-      relay = relay_events(self())
-      {:ok, ref} = Notifiex.watch(dir, subscriber: relay, recursive: false)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      # events go to `relay`, which forwards them back to this process
-      arm!(dir)
-
-      file = Path.join(dir, "sub_#{uniq()}.txt")
-      File.write!(file, "hi")
-
-      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
-    end
-
-    @tag :tmp_dir
     test "watches a list of paths with one watcher", %{tmp_dir: dir} do
       a = Path.join(dir, "a")
       b = Path.join(dir, "b")

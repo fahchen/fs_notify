@@ -49,18 +49,4 @@ defmodule Notifiex.FsWatchCase do
     on_exit(fn -> Notifiex.Native.unwatch(res) end)
     res
   end
-
-  @doc "Start a process that forwards every `{:notifiex_event, _}` it gets to `target`."
-  def relay_events(target) do
-    %Task{pid: pid} = Task.async(fn -> relay_loop(target) end)
-    pid
-  end
-
-  defp relay_loop(target) do
-    receive do
-      {:notifiex_event, _} = msg -> send(target, msg)
-    end
-
-    relay_loop(target)
-  end
 end
