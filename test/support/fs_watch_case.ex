@@ -38,12 +38,12 @@ defmodule Notifiex.FsWatchCase do
 
   @doc "Trigger `write` repeatedly while draining, until an event matches `pred` or `timeout`."
   def until_event(write, pred, timeout \\ 10_000) do
-    writer = spawn(fn -> write_loop(write) end)
+    writer = Task.async(fn -> write_loop(write) end)
 
     try do
       await_event(pred, now() + timeout)
     after
-      Process.exit(writer, :kill)
+      Task.shutdown(writer, :brutal_kill)
     end
   end
 
@@ -76,9 +76,10 @@ defmodule Notifiex.FsWatchCase do
     res
   end
 
-  @doc "Spawn a process that forwards every `{:notifiex_event, _}` it gets to `target`."
+  @doc "Start a process that forwards every `{:notifiex_event, _}` it gets to `target`."
   def relay_events(target) do
-    spawn(fn -> relay_loop(target) end)
+    %Task{pid: pid} = Task.async(fn -> relay_loop(target) end)
+    pid
   end
 
   defp relay_loop(target) do

@@ -27,7 +27,7 @@ defmodule Notifiex do
     * `:debounce` (default `0`) — coalesce events over this many ms (notify-rs
       debouncer); `0` disables debouncing
   """
-  @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, term()}
+  @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, binary()}
   def watch(path, opts \\ []) do
     subscriber = Keyword.get(opts, :subscriber, self())
     recursive = Keyword.get(opts, :recursive, true)
