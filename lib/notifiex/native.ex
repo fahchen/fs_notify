@@ -17,13 +17,13 @@ defmodule Notifiex.Native do
 
     * `:recursive` — watch subdirectories
     * `:debounce` — coalesce window in ms (`0` disables)
-    * `:backend` — `"recommended"` (OS-native) or `"poll"`
+    * `:backend` — `:recommended` (OS-native) or `:poll`
     * `:poll_interval` — poll interval in ms (`0` = notify default; poll only)
   """
   @type opts :: %{
           recursive: boolean(),
           debounce: non_neg_integer(),
-          backend: binary(),
+          backend: atom(),
           poll_interval: non_neg_integer()
         }
 
@@ -35,7 +35,7 @@ defmodule Notifiex.Native do
 
   ## Examples
 
-      opts = %{recursive: true, debounce: 0, backend: "recommended", poll_interval: 0}
+      opts = %{recursive: true, debounce: 0, backend: :recommended, poll_interval: 0}
       {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], opts)
   """
   @spec watch(pid(), [binary()], opts()) :: {:ok, reference()} | {:error, binary()}
@@ -46,7 +46,7 @@ defmodule Notifiex.Native do
 
   ## Examples
 
-      opts = %{recursive: true, debounce: 0, backend: "recommended", poll_interval: 0}
+      opts = %{recursive: true, debounce: 0, backend: :recommended, poll_interval: 0}
       {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], opts)
       :ok = Notifiex.Native.unwatch(ref)
   """

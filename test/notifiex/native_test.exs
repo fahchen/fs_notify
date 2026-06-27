@@ -50,14 +50,29 @@ defmodule Notifiex.NativeTest do
     assert File.regular?(Path.join([dir, "c", "d", "e"]))
   end
 
+  @tag :tmp_dir
+  test "event detail is a bare atom or a {atom, atom} tuple", %{tmp_dir: dir} do
+    start_watcher([dir], true)
+    arm!(dir)
+
+    file = Path.join(dir, "det_#{uniq()}.txt")
+    File.write!(file, "x")
+
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file, detail: detail}}, 2000
+
+    assert is_atom(detail) or
+             (is_tuple(detail) and tuple_size(detail) == 2 and
+                detail |> Tuple.to_list() |> Enum.all?(&is_atom/1))
+  end
+
   test "watch on non-existent path returns {:error, _}" do
-    opts = %{recursive: false, debounce: 0, backend: "recommended", poll_interval: 0}
+    opts = %{recursive: false, debounce: 0, backend: :recommended, poll_interval: 0}
     assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], opts)
   end
 
   @tag :tmp_dir
   test "the poll backend delivers events", %{tmp_dir: dir} do
-    start_watcher([dir], true, 0, "poll", 100)
+    start_watcher([dir], true, 0, :poll, 100)
     arm!(dir)
 
     file = Path.join(dir, "p_#{uniq()}.txt")

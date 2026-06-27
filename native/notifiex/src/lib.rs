@@ -1,8 +1,8 @@
 //! Rustler NIF backing `Notifiex` — wraps a notify-rs watcher (`RecommendedWatcher`
 //! or `PollWatcher`, optionally behind a `notify-debouncer-full` debouncer) and
 //! forwards filesystem events to an Elixir
-//! process as `{:notifiex_event, %Notifiex.Event{kind, detail, paths}}` messages,
-//! one message per (debounced) notify event.
+//! process as `{:notifiex_event, %Notifiex.Event{kind, detail, path}}` messages,
+//! one message per affected path of each (debounced) notify event.
 //!
 //! The watcher is held inside a [`WatcherResource`]. The OS watch is stopped
 //! when either the subscriber process dies (via process monitor / `down`) or
@@ -12,7 +12,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify::event::{CreateKind, ModifyKind, RemoveKind};
+use notify::event::{
+    AccessKind, AccessMode, CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind,
+    RenameMode,
+};
 use notify::{
     Config, Event as NotifyEvent, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode,
     Watcher,
@@ -26,19 +29,47 @@ rustler::atoms! {
     ok,
     error,
     notifiex_event,
+    // backend selectors
+    recommended,
+    poll,
     // kind values
     create,
     modify,
     remove,
     access,
-    other,
     // detail values
+    any,
+    other,
     file,
     folder,
+    read,
+    execute,
+    write,
+    size,
+    content,
+    access_time,
+    write_time,
+    permissions,
+    ownership,
+    extended,
+    to,
+    from_ = "from",
+    both,
+    open,
+    close,
     data,
-    name,
     metadata,
-    any,
+    name,
+}
+
+/// Structured `detail` for an event: either a bare atom or a 2-tuple of atoms,
+/// faithfully mirroring notify's nested `EventKind` sub-enums.
+#[derive(rustler::NifUntaggedEnum)]
+enum Detail {
+    /// Encodes as a bare atom.
+    Simple(Atom),
+    /// Encodes as a 2-tuple `{atom, atom}`.
+    Pair((Atom, Atom)),
 }
 
 /// Event pushed to Elixir, encoded as the existing `%Notifiex.Event{}` struct.
@@ -47,7 +78,7 @@ rustler::atoms! {
 #[module = "Notifiex.Event"]
 struct Event {
     kind: Atom,
-    detail: Atom,
+    detail: Detail,
     path: String,
 }
 
@@ -56,7 +87,7 @@ struct Event {
 struct WatchOpts {
     recursive: bool,
     debounce: u64,
-    backend: String,
+    backend: Atom,
     poll_interval: u64,
 }
 
@@ -107,24 +138,103 @@ impl Drop for WatcherResource {
     }
 }
 
-fn kind_atom(ek: &EventKind) -> Atom {
-    match ek {
-        EventKind::Create(_) => create(),
-        EventKind::Modify(_) => modify(),
-        EventKind::Remove(_) => remove(),
-        EventKind::Access(_) => access(),
-        _ => other(),
+fn access_mode_atom(m: AccessMode) -> Atom {
+    match m {
+        AccessMode::Any => any(),
+        AccessMode::Execute => execute(),
+        AccessMode::Read => read(),
+        AccessMode::Write => write(),
+        AccessMode::Other => other(),
     }
 }
 
-fn detail_atom(ek: &EventKind) -> Atom {
+fn data_change_atom(d: DataChange) -> Atom {
+    match d {
+        DataChange::Any => any(),
+        DataChange::Size => size(),
+        DataChange::Content => content(),
+        DataChange::Other => other(),
+    }
+}
+
+fn metadata_kind_atom(k: MetadataKind) -> Atom {
+    match k {
+        MetadataKind::Any => any(),
+        MetadataKind::AccessTime => access_time(),
+        MetadataKind::WriteTime => write_time(),
+        MetadataKind::Permissions => permissions(),
+        MetadataKind::Ownership => ownership(),
+        MetadataKind::Extended => extended(),
+        MetadataKind::Other => other(),
+    }
+}
+
+fn rename_mode_atom(r: RenameMode) -> Atom {
+    match r {
+        RenameMode::Any => any(),
+        RenameMode::To => to(),
+        RenameMode::From => from_(),
+        RenameMode::Both => both(),
+        RenameMode::Other => other(),
+    }
+}
+
+/// `CreateKind` and `RemoveKind` share identical variants (`Any|File|Folder|Other`);
+/// both map to a bare-atom `Detail`.
+fn create_remove_detail(any_: bool, file_: bool, folder_: bool) -> Detail {
+    if any_ {
+        Detail::Simple(any())
+    } else if file_ {
+        Detail::Simple(file())
+    } else if folder_ {
+        Detail::Simple(folder())
+    } else {
+        Detail::Simple(other())
+    }
+}
+
+/// Map a notify `EventKind` to its `(kind_atom, Detail)` representation,
+/// faithfully mirroring notify's nested sub-enums.
+fn map_event_kind(ek: &EventKind) -> (Atom, Detail) {
     match ek {
-        EventKind::Create(CreateKind::File) | EventKind::Remove(RemoveKind::File) => file(),
-        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => folder(),
-        EventKind::Modify(ModifyKind::Data(_)) => data(),
-        EventKind::Modify(ModifyKind::Name(_)) => name(),
-        EventKind::Modify(ModifyKind::Metadata(_)) => metadata(),
-        _ => any(),
+        EventKind::Any => (any(), Detail::Simple(any())),
+        EventKind::Other => (other(), Detail::Simple(other())),
+        EventKind::Create(c) => {
+            let detail = create_remove_detail(
+                matches!(c, CreateKind::Any),
+                matches!(c, CreateKind::File),
+                matches!(c, CreateKind::Folder),
+            );
+            (create(), detail)
+        }
+        EventKind::Remove(r) => {
+            let detail = create_remove_detail(
+                matches!(r, RemoveKind::Any),
+                matches!(r, RemoveKind::File),
+                matches!(r, RemoveKind::Folder),
+            );
+            (remove(), detail)
+        }
+        EventKind::Access(a) => {
+            let detail = match a {
+                AccessKind::Any => Detail::Simple(any()),
+                AccessKind::Read => Detail::Simple(read()),
+                AccessKind::Other => Detail::Simple(other()),
+                AccessKind::Open(m) => Detail::Pair((open(), access_mode_atom(*m))),
+                AccessKind::Close(m) => Detail::Pair((close(), access_mode_atom(*m))),
+            };
+            (access(), detail)
+        }
+        EventKind::Modify(m) => {
+            let detail = match m {
+                ModifyKind::Any => Detail::Simple(any()),
+                ModifyKind::Other => Detail::Simple(other()),
+                ModifyKind::Data(d) => Detail::Pair((data(), data_change_atom(*d))),
+                ModifyKind::Metadata(k) => Detail::Pair((metadata(), metadata_kind_atom(*k))),
+                ModifyKind::Name(r) => Detail::Pair((name(), rename_mode_atom(*r))),
+            };
+            (modify(), detail)
+        }
     }
 }
 
@@ -145,13 +255,13 @@ fn path_allowed(filter_roots: &Option<Vec<PathBuf>>, path: &Path) -> bool {
 /// Send one `{:notifiex_event, %Event{}}` message per allowed path in `event`.
 /// Shared by both the raw and debounced handlers.
 fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) {
-    let kind = kind_atom(&event.kind);
-    let detail = detail_atom(&event.kind);
-
     for path in &event.paths {
         if !path_allowed(filter_roots, path) {
             continue;
         }
+
+        // `Detail` is not `Copy`, so build the (kind, detail) pair per path.
+        let (kind, detail) = map_event_kind(&event.kind);
 
         let ev = Event {
             kind,
@@ -218,8 +328,8 @@ fn debounce_handler(
 /// events are filtered to those whose parent is one of the watched dirs
 /// (macOS FSEvents is inherently recursive).
 ///
-/// `backend` selects the notify backend: `"poll"` uses the polling
-/// `PollWatcher`, anything else (including `"recommended"`) uses the default OS
+/// `backend` selects the notify backend: `:poll` uses the polling
+/// `PollWatcher`, anything else (including `:recommended`) uses the default OS
 /// backend. `poll_interval_ms`, when `> 0`, sets the poll interval and is only
 /// meaningful for the poll backend.
 ///
@@ -254,7 +364,7 @@ fn watch<'a>(
         RecursiveMode::NonRecursive
     };
 
-    let backend_kind = if backend == "poll" {
+    let backend_kind = if backend == poll() {
         BackendKind::Poll
     } else {
         BackendKind::Recommended

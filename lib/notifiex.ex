@@ -44,7 +44,7 @@ defmodule Notifiex do
     native_opts = %{
       recursive: Keyword.get(opts, :recursive, true),
       debounce: Keyword.get(opts, :debounce, 0),
-      backend: opts |> Keyword.get(:backend, :recommended) |> to_string(),
+      backend: Keyword.get(opts, :backend, :recommended),
       poll_interval: Keyword.get(opts, :poll_interval, 0)
     }
 

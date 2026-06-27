@@ -67,7 +67,7 @@ defmodule Notifiex.FsWatchCase do
   end
 
   @doc "Start a native watcher and release its OS stream when the test ends."
-  def start_watcher(paths, recursive, debounce \\ 0, backend \\ "recommended", poll_interval \\ 0) do
+  def start_watcher(paths, recursive, debounce \\ 0, backend \\ :recommended, poll_interval \\ 0) do
     opts = %{
       recursive: recursive,
       debounce: debounce,

@@ -25,6 +25,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   multiple directories/files.
 - `:backend` option to choose the notify backend (`:recommended` or `:poll`),
   with `:poll_interval` for the polling watcher.
+- `%Notifiex.Event{}` `detail` is now structured, faithfully mirroring notify's
+  full `EventKind` tree (bare atoms and `{group, sub}` tuples) instead of a flat
+  atom.
 - Precompiled NIFs via `rustler_precompiled` — no Rust toolchain required for
   supported targets. Build from source with `NOTIFIEX_BUILD=1`.
 - CI workflow to cross-compile NIFs for macOS, Linux (gnu/musl), and Windows

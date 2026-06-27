@@ -82,8 +82,10 @@ Each affected path arrives as its own message:
 {:notifiex_event, %Notifiex.Event{kind: kind, detail: detail, path: path}}
 ```
 
-- `kind` — coarse category: `:create | :modify | :remove | :access | :other`.
-- `detail` — notify subtype under `kind` (e.g. `:file`, `:folder`, `:data`, `:name`, `:metadata`, `:any`).
+- `kind` — top-level category: `:any | :access | :create | :modify | :remove | :other`.
+- `detail` — notify sub-kind under `kind`: a bare atom (`:file`, `:folder`, `:read`,
+  `:any`, `:other`) or a `{group, sub}` tuple (`{:data, :content}`, `{:metadata, :write_time}`,
+  `{:name, :to}`, `{:open, :write}`, `{:close, :read}`). See `Notifiex.Event`.
 - `path` — the affected path as a binary.
 
 > notify reports different event kinds per platform, so do not rely on a
