@@ -17,9 +17,7 @@ defmodule NotifiexTest do
   describe "watch/2 event delivery" do
     @tag :tmp_dir
     test "delivers events to the calling process by default", %{tmp_dir: dir} do
-      {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      arm!(dir)
+      start_watch!(dir, recursive: false)
 
       file = Path.join(dir, "a_#{uniq()}.txt")
       File.write!(file, "hi")
@@ -33,9 +31,7 @@ defmodule NotifiexTest do
       a = Path.join(dir, "a")
       b = Path.join(dir, "b")
 
-      {:ok, ref} = Notifiex.watch([a, b], recursive: true)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      arm!(b)
+      start_watch!([a, b], recursive: true, arm: b)
 
       file = Path.join(b, "f_#{uniq()}.txt")
       File.write!(file, "x")
@@ -50,9 +46,7 @@ defmodule NotifiexTest do
     test "recursive watcher reports nested changes", %{tmp_dir: dir} do
       sub = Path.join(dir, "sub")
 
-      {:ok, ref} = Notifiex.watch(dir, recursive: true)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      arm!(sub)
+      start_watch!(dir, recursive: true, arm: sub)
 
       nested = Path.join(sub, "n_#{uniq()}.txt")
       File.write!(nested, "x")
@@ -65,9 +59,7 @@ defmodule NotifiexTest do
     test "non-recursive watcher ignores nested changes", %{tmp_dir: dir} do
       nested = Path.join([dir, "sub", "deep.txt"])
 
-      {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      arm!(dir)
+      start_watch!(dir, recursive: false)
       File.write!(nested, "x")
 
       refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
@@ -77,9 +69,7 @@ defmodule NotifiexTest do
   describe "watch/2 debounce" do
     @tag :tmp_dir
     test "a debounced watch still delivers events", %{tmp_dir: dir} do
-      {:ok, ref} = Notifiex.watch(dir, recursive: true, debounce: 200)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
-      arm!(dir)
+      start_watch!(dir, recursive: true, debounce: 200)
 
       file = Path.join(dir, "d_#{uniq()}.txt")
       File.write!(file, "x")
@@ -91,8 +81,7 @@ defmodule NotifiexTest do
   describe "unwatch/1" do
     @tag :tmp_dir
     test "stops delivery", %{tmp_dir: dir} do
-      {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      arm!(dir)
+      ref = start_watch!(dir, recursive: false)
       assert :ok = Notifiex.unwatch(ref)
 
       file = Path.join(dir, "after_#{uniq()}.txt")

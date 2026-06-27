@@ -72,4 +72,18 @@ defmodule Notifiex.FsWatchCase do
     on_exit(fn -> Notifiex.Native.unwatch(res) end)
     res
   end
+
+  @doc """
+  `Notifiex.watch/2` + auto-`unwatch` on exit + `arm!`, returning the ref.
+
+  `opts` are forwarded to `Notifiex.watch/2`. `:arm` picks the directory to arm
+  (default: the first watched path) — pass a subdirectory for recursive watches.
+  """
+  def start_watch!(paths, opts \\ []) do
+    {arm_dir, watch_opts} = Keyword.pop(opts, :arm)
+    {:ok, ref} = Notifiex.watch(paths, watch_opts)
+    on_exit(fn -> Notifiex.unwatch(ref) end)
+    arm!(arm_dir || paths |> List.wrap() |> hd())
+    ref
+  end
 end
