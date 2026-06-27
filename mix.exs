@@ -76,6 +76,8 @@ defmodule Notifiex.MixProject do
         "deps.unlock --check-unused",
         "format",
         "credo --strict",
+        "cmd cargo fmt --manifest-path native/notifiex/Cargo.toml --check",
+        "cmd cargo clippy --manifest-path native/notifiex/Cargo.toml --all-targets -- -D warnings",
         "dialyzer",
         "test"
       ]

@@ -42,6 +42,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Restore deps + build cache
         uses: actions/cache@v4
@@ -73,6 +75,14 @@ jobs:
       - name: Check unused dependencies
         if: ${{ matrix.lint }}
         run: mix deps.unlock --check-unused
+
+      - name: Rust format check
+        if: ${{ matrix.lint }}
+        run: cargo fmt --manifest-path native/notifiex/Cargo.toml --check
+
+      - name: Clippy
+        if: ${{ matrix.lint }}
+        run: cargo clippy --manifest-path native/notifiex/Cargo.toml --all-targets -- -D warnings
 
       - name: Check formatting
         if: ${{ matrix.lint }}
