@@ -80,6 +80,13 @@ defmodule Notifiex.FsWatchCase do
     res
   end
 
+  @doc "`start_watcher/5` + `arm!` of the first watched path. Returns the resource."
+  def start_watcher!(paths, recursive, debounce \\ 0, backend \\ :recommended, poll_interval \\ 0) do
+    res = start_watcher(paths, recursive, debounce, backend, poll_interval)
+    arm!(paths |> List.wrap() |> hd())
+    res
+  end
+
   @doc """
   `Notifiex.watch/2` + auto-`unwatch` on exit + `arm!`, returning the ref.
 

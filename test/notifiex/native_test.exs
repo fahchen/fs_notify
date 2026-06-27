@@ -6,8 +6,7 @@ defmodule Notifiex.NativeTest do
 
   @tag :tmp_dir
   test "creating a file in the watched dir delivers an event for it", %{tmp_dir: dir} do
-    start_watcher([dir], false)
-    arm!(dir)
+    start_watcher!([dir], false)
 
     file = Path.join(dir, "a_#{uniq()}.txt")
     File.write!(file, "hi")
@@ -20,8 +19,7 @@ defmodule Notifiex.NativeTest do
   test "non-recursive watcher ignores nested changes", %{tmp_dir: dir} do
     nested = Path.join([dir, "sub", "b.txt"])
 
-    start_watcher([dir], false)
-    arm!(dir)
+    start_watcher!([dir], false)
     File.write!(nested, "x")
 
     refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
@@ -52,8 +50,7 @@ defmodule Notifiex.NativeTest do
 
   @tag :tmp_dir
   test "event detail is a bare atom or a {atom, atom} tuple", %{tmp_dir: dir} do
-    start_watcher([dir], true)
-    arm!(dir)
+    start_watcher!([dir], true)
 
     file = Path.join(dir, "det_#{uniq()}.txt")
     File.write!(file, "x")
@@ -72,8 +69,7 @@ defmodule Notifiex.NativeTest do
 
   @tag :tmp_dir
   test "the poll backend delivers events", %{tmp_dir: dir} do
-    start_watcher([dir], true, 0, :poll, 100)
-    arm!(dir)
+    start_watcher!([dir], true, 0, :poll, 100)
 
     file = Path.join(dir, "p_#{uniq()}.txt")
     File.write!(file, "x")
@@ -102,8 +98,7 @@ defmodule Notifiex.NativeTest do
 
   @tag :tmp_dir
   test "a debounced watcher still delivers events", %{tmp_dir: dir} do
-    start_watcher([dir], true, 200)
-    arm!(dir)
+    start_watcher!([dir], true, 200)
 
     file = Path.join(dir, "d_#{uniq()}.txt")
     File.write!(file, "x")
