@@ -26,18 +26,33 @@ defmodule Notifiex do
     * `:subscriber` (default: the calling process) — process that receives events
     * `:debounce` (default `0`) — coalesce events over this many ms (notify-rs
       debouncer); `0` disables debouncing
+    * `:backend` (default `:recommended`) — `:recommended` (the OS-native
+      backend) or `:poll` (portable polling watcher)
+    * `:poll_interval` (default `0`) — poll interval in ms for the `:poll`
+      backend; `0` uses notify's default
 
   ## Examples
 
       {:ok, ref} = Notifiex.watch("/tmp/dir", recursive: true)
       {:ok, ref} = Notifiex.watch(["/tmp/a", "/tmp/b"], debounce: 100)
+      {:ok, ref} = Notifiex.watch("/tmp/dir", backend: :poll, poll_interval: 200)
   """
   @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, binary()}
   def watch(path, opts \\ []) do
     subscriber = Keyword.get(opts, :subscriber, self())
     recursive = Keyword.get(opts, :recursive, true)
     debounce = Keyword.get(opts, :debounce, 0)
-    Notifiex.Native.watch(subscriber, List.wrap(path), recursive, debounce)
+    backend = opts |> Keyword.get(:backend, :recommended) |> to_string()
+    poll_interval = Keyword.get(opts, :poll_interval, 0)
+
+    Notifiex.Native.watch(
+      subscriber,
+      List.wrap(path),
+      recursive,
+      debounce,
+      backend,
+      poll_interval
+    )
   end
 
   @doc """

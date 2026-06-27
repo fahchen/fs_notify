@@ -93,9 +93,11 @@ Each event arrives as its own message:
 
 | Option        | Default          | Description                                                       |
 | ------------- | ---------------- | ---------------------------------------------------------------- |
-| `:recursive`  | `true`           | Watch subdirectories recursively.                                |
-| `:debounce`   | `0`              | Coalesce events over this many ms (notify-rs debouncer); 0 = off.|
-| `:subscriber` | calling process  | Process that receives `{:notifiex_event, ...}` messages.         |
+| `:recursive`     | `true`           | Watch subdirectories recursively.                                |
+| `:debounce`      | `0`              | Coalesce events over this many ms (notify-rs debouncer); 0 = off.|
+| `:backend`       | `:recommended`   | `:recommended` (OS-native) or `:poll` (portable polling).        |
+| `:poll_interval` | `0`              | Poll interval (ms) for the `:poll` backend; 0 = notify default.  |
+| `:subscriber`    | calling process  | Process that receives `{:notifiex_event, ...}` messages.         |
 
 ## How it works
 

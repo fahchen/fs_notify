@@ -23,6 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Notifiex.watch/2` accepts a list of paths; a single watcher can cover
   multiple directories/files.
+- `:backend` option to choose the notify backend (`:recommended` or `:poll`),
+  with `:poll_interval` for the polling watcher.
 - Precompiled NIFs via `rustler_precompiled` — no Rust toolchain required for
   supported targets. Build from source with `NOTIFIEX_BUILD=1`.
 - CI workflow to cross-compile NIFs for macOS, Linux (gnu/musl), and Windows

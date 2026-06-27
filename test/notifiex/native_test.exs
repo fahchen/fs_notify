@@ -42,7 +42,19 @@ defmodule Notifiex.NativeTest do
   end
 
   test "watch on non-existent path returns {:error, _}" do
-    assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], false, 0)
+    assert {:error, _reason} =
+             Native.watch(self(), ["/no/such/notifiex/path"], false, 0, "recommended", 0)
+  end
+
+  @tag :tmp_dir
+  test "the poll backend delivers events", %{tmp_dir: dir} do
+    start_watcher([dir], true, 0, "poll", 100)
+    arm!(dir)
+
+    file = Path.join(dir, "p_#{uniq()}.txt")
+    File.write!(file, "x")
+
+    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
   end
 
   @tag :tmp_dir

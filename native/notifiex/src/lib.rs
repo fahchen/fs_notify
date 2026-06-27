@@ -1,5 +1,6 @@
-//! Rustler NIF backing `Notifiex` — wraps a notify-rs `RecommendedWatcher` (or a
-//! `notify-debouncer-full` debouncer) and forwards filesystem events to an Elixir
+//! Rustler NIF backing `Notifiex` — wraps a notify-rs watcher (`RecommendedWatcher`
+//! or `PollWatcher`, optionally behind a `notify-debouncer-full` debouncer) and
+//! forwards filesystem events to an Elixir
 //! process as `{:notifiex_event, %Notifiex.Event{kind, detail, paths}}` messages,
 //! one message per (debounced) notify event.
 //!
@@ -12,8 +13,13 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use notify::event::{CreateKind, ModifyKind, RemoveKind};
-use notify::{Config, Event as NotifyEvent, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
+use notify::{
+    Config, Event as NotifyEvent, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode,
+    Watcher,
+};
+use notify_debouncer_full::{
+    new_debouncer, new_debouncer_opt, DebounceEventResult, RecommendedCache,
+};
 use rustler::{Atom, Encoder, Env, LocalPid, Monitor, OwnedEnv, Resource, ResourceArc};
 
 rustler::atoms! {
@@ -46,13 +52,18 @@ struct Event {
 
 /// The live watch backend. Dropping either variant stops the OS watch + thread.
 ///
-/// The inner values are never read — they are held purely so their `Drop`
-/// (which tears down the OS watch + background thread) runs when the resource
-/// goes away. Hence the `dead_code` allow.
+/// The concrete watcher/debouncer types vary by chosen backend, so they are
+/// stored type-erased. `Watcher` instance methods are object-safe, so a raw
+/// watcher is held as `Box<dyn Watcher + Send>`. A debouncer has no common
+/// trait, so it is held as `Box<dyn Any + Send>` purely for ownership: its
+/// `Drop` tears down the OS watch + background thread when the box is dropped.
+///
+/// The boxed values are never read — they are held purely so their `Drop` runs
+/// when the resource goes away. Hence the `dead_code` allow.
 #[allow(dead_code)]
 enum Backend {
-    Raw(RecommendedWatcher),
-    Debounced(Debouncer<RecommendedWatcher, RecommendedCache>),
+    Watcher(Box<dyn Watcher + Send>),
+    Debouncer(Box<dyn std::any::Any + Send>),
 }
 
 /// Resource holding the live watch backend.
@@ -147,6 +158,53 @@ fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &No
     });
 }
 
+/// Selected notify backend: the default OS backend or the polling watcher.
+enum BackendKind {
+    Recommended,
+    Poll,
+}
+
+/// Build the `notify::Config` for a watcher. `poll_interval_ms` is only
+/// meaningful for the poll backend: when `> 0` it sets the poll interval,
+/// otherwise the default config is used.
+fn watcher_config(poll_interval_ms: u64) -> Config {
+    if poll_interval_ms > 0 {
+        Config::default().with_poll_interval(Duration::from_millis(poll_interval_ms))
+    } else {
+        Config::default()
+    }
+}
+
+/// Build the raw (non-debounced) event handler shared by both watcher backends.
+/// `RecommendedWatcher::new` and `PollWatcher::new` take the same
+/// `EventHandler` closure type, so the same handler shape works for both.
+fn raw_handler(
+    pid: LocalPid,
+    filter_roots: Option<Vec<PathBuf>>,
+) -> impl Fn(notify::Result<NotifyEvent>) + Send + 'static {
+    move |res: notify::Result<NotifyEvent>| {
+        let Ok(event) = res else {
+            return;
+        };
+        forward_event(&pid, &filter_roots, &event);
+    }
+}
+
+/// Build the debounced event handler shared by both debouncer backends.
+fn debounce_handler(
+    pid: LocalPid,
+    filter_roots: Option<Vec<PathBuf>>,
+) -> impl Fn(DebounceEventResult) + Send + 'static {
+    move |result: DebounceEventResult| {
+        let Ok(events) = result else {
+            return;
+        };
+        for event in &events {
+            forward_event(&pid, &filter_roots, &event.event);
+        }
+    }
+}
+
 /// Create a watcher over `paths`, sending one `{:notifiex_event, %Notifiex.Event{}}`
 /// message per (debounced) event to `pid`.
 ///
@@ -154,9 +212,14 @@ fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &No
 /// events are filtered to those whose parent is one of the watched dirs
 /// (macOS FSEvents is inherently recursive).
 ///
-/// When `debounce_ms == 0` a raw `RecommendedWatcher` is used. When
-/// `debounce_ms > 0` a `notify-debouncer-full` debouncer coalesces events over
-/// the given window before they are forwarded.
+/// `backend` selects the notify backend: `"poll"` uses the polling
+/// `PollWatcher`, anything else (including `"recommended"`) uses the default OS
+/// backend. `poll_interval_ms`, when `> 0`, sets the poll interval and is only
+/// meaningful for the poll backend.
+///
+/// When `debounce_ms == 0` a raw watcher is used. When `debounce_ms > 0` a
+/// `notify-debouncer-full` debouncer coalesces events over the given window
+/// before they are forwarded.
 #[rustler::nif]
 fn watch<'a>(
     env: Env<'a>,
@@ -164,6 +227,8 @@ fn watch<'a>(
     paths: Vec<String>,
     recursive: bool,
     debounce_ms: u64,
+    backend: String,
+    poll_interval_ms: u64,
 ) -> rustler::Term<'a> {
     // FSEvents on macOS is inherently recursive; for NonRecursive we filter in
     // the callback so only events whose path's parent is a watched dir pass.
@@ -179,48 +244,65 @@ fn watch<'a>(
         RecursiveMode::NonRecursive
     };
 
-    let backend = if debounce_ms == 0 {
-        let handler = move |res: notify::Result<NotifyEvent>| {
-            let Ok(event) = res else {
-                return;
-            };
-            forward_event(&pid, &filter_roots, &event);
-        };
-
-        let mut watcher = match RecommendedWatcher::new(handler, Config::default()) {
-            Ok(w) => w,
-            Err(e) => return (error(), e.to_string()).encode(env),
-        };
-
-        for path in &paths {
-            if let Err(e) = watcher.watch(Path::new(path), mode) {
-                return (error(), e.to_string()).encode(env);
-            }
-        }
-
-        Backend::Raw(watcher)
+    let backend_kind = if backend == "poll" {
+        BackendKind::Poll
     } else {
-        let handler = move |result: DebounceEventResult| {
-            let Ok(events) = result else {
-                return;
-            };
-            for event in &events {
-                forward_event(&pid, &filter_roots, &event.event);
+        BackendKind::Recommended
+    };
+
+    let poll_config = watcher_config(poll_interval_ms);
+
+    macro_rules! try_or_error {
+        ($expr:expr) => {
+            match $expr {
+                Ok(v) => v,
+                Err(e) => return (error(), e.to_string()).encode(env),
             }
         };
+    }
 
-        let mut debouncer = match new_debouncer(Duration::from_millis(debounce_ms), None, handler) {
-            Ok(d) => d,
-            Err(e) => return (error(), e.to_string()).encode(env),
+    let backend = if debounce_ms == 0 {
+        let handler = raw_handler(pid, filter_roots);
+
+        let mut watcher: Box<dyn Watcher + Send> = match backend_kind {
+            BackendKind::Poll => Box::new(try_or_error!(PollWatcher::new(handler, poll_config))),
+            BackendKind::Recommended => Box::new(try_or_error!(RecommendedWatcher::new(
+                handler,
+                Config::default()
+            ))),
         };
 
         for path in &paths {
-            if let Err(e) = debouncer.watch(Path::new(path), mode) {
-                return (error(), e.to_string()).encode(env);
-            }
+            try_or_error!(watcher.watch(Path::new(path), mode));
         }
 
-        Backend::Debounced(debouncer)
+        Backend::Watcher(watcher)
+    } else {
+        let timeout = Duration::from_millis(debounce_ms);
+        let handler = debounce_handler(pid, filter_roots);
+
+        match backend_kind {
+            BackendKind::Poll => {
+                let mut debouncer = try_or_error!(new_debouncer_opt::<_, PollWatcher, _>(
+                    timeout,
+                    None,
+                    handler,
+                    RecommendedCache::new(),
+                    poll_config,
+                ));
+                for path in &paths {
+                    try_or_error!(debouncer.watch(Path::new(path), mode));
+                }
+                Backend::Debouncer(Box::new(debouncer))
+            }
+            BackendKind::Recommended => {
+                let mut debouncer = try_or_error!(new_debouncer(timeout, None, handler));
+                for path in &paths {
+                    try_or_error!(debouncer.watch(Path::new(path), mode));
+                }
+                Backend::Debouncer(Box::new(debouncer))
+            }
+        }
     };
 
     let resource = ResourceArc::new(WatcherResource {
