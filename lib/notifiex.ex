@@ -24,12 +24,15 @@ defmodule Notifiex do
 
     * `:recursive` (default `true`) — watch subdirectories
     * `:subscriber` (default: the calling process) — process that receives events
+    * `:debounce` (default `0`) — coalesce events over this many ms (notify-rs
+      debouncer); `0` disables debouncing
   """
   @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, term()}
   def watch(path, opts \\ []) do
     subscriber = Keyword.get(opts, :subscriber, self())
     recursive = Keyword.get(opts, :recursive, true)
-    Notifiex.Native.watch(subscriber, List.wrap(path), recursive)
+    debounce = Keyword.get(opts, :debounce, 0)
+    Notifiex.Native.watch(subscriber, List.wrap(path), recursive, debounce)
   end
 
   @doc "Stop the watcher identified by `ref`."

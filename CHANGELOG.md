@@ -11,10 +11,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Events are now pushed natively, one `{:notifiex_event, %Notifiex.Event{}}`
   message per event (previously batched `{:notifiex_event, ref, [events]}` via
   a GenServer).
-- Removed the `Notifiex.Watcher` GenServer, `Notifiex.Application`, and the
-  `DynamicSupervisor`, along with the `:filter` and `:debounce` options. The
-  watch is tied to the subscriber process and stops when it dies (native
-  process monitor) or when the returned reference is garbage-collected.
+- Removed the `Notifiex.Watcher` GenServer, `Notifiex.Application`, the
+  `DynamicSupervisor`, and the `:filter` option (notify has no native event
+  filtering — filter in your own process). The watch is tied to the subscriber
+  process and stops when it dies (native process monitor) or when the returned
+  reference is garbage-collected.
+- `:debounce` is now handled natively by `notify-debouncer-full` instead of a
+  hand-written Elixir GenServer.
 
 ### Added
 

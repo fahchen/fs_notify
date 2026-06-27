@@ -46,7 +46,18 @@ defmodule Notifiex.NativeTest do
   end
 
   test "watch on non-existent path returns {:error, _}" do
-    assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], false)
+    assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], false, 0)
+  end
+
+  @tag :tmp_dir
+  test "a debounced watcher still delivers events", %{tmp_dir: dir} do
+    start_watcher([dir], true, 200)
+    prefix = Path.join(dir, "d_")
+
+    assert until_event(
+             fn -> File.write!("#{prefix}#{uniq()}.txt", "x") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
+           )
   end
 
   @tag :tmp_dir

@@ -91,10 +91,11 @@ Each event arrives as its own message:
 
 ### Options
 
-| Option        | Default          | Description                                              |
-| ------------- | ---------------- | ------------------------------------------------------- |
-| `:recursive`  | `true`           | Watch subdirectories recursively.                       |
-| `:subscriber` | calling process  | Process that receives `{:notifiex_event, ...}` messages.|
+| Option        | Default          | Description                                                       |
+| ------------- | ---------------- | ---------------------------------------------------------------- |
+| `:recursive`  | `true`           | Watch subdirectories recursively.                                |
+| `:debounce`   | `0`              | Coalesce events over this many ms (notify-rs debouncer); 0 = off.|
+| `:subscriber` | calling process  | Process that receives `{:notifiex_event, ...}` messages.         |
 
 ## How it works
 
@@ -104,10 +105,12 @@ notify-rs thread  --{:notifiex_event, %Event{}}-->  subscriber process
 
 The native `RecommendedWatcher` is held inside a Rustler resource. Events are
 mapped to `%Notifiex.Event{}` in Rust and pushed directly to the subscriber,
-one message per event. The resource monitors the subscriber: when it dies (or
-when the resource is garbage-collected), `notify` is dropped and the OS watch
-stops. There is no GenServer in the path — no filtering, debounce, or
-supervision; do that in your own process if you need it.
+one message per event. With `:debounce` set, events are coalesced natively via
+[`notify-debouncer-full`](https://crates.io/crates/notify-debouncer-full). The
+resource monitors the subscriber: when it dies (or when the resource is
+garbage-collected), `notify` is dropped and the OS watch stops. There is no
+GenServer in the path — no event-kind filtering or supervision; do that in your
+own process if you need it.
 
 ## Development
 

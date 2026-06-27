@@ -70,8 +70,8 @@ defmodule Notifiex.FsWatchCase do
   end
 
   @doc "Start a native watcher and release its OS stream when the test ends."
-  def start_watcher(paths, recursive) do
-    {:ok, res} = Notifiex.Native.watch(self(), paths, recursive)
+  def start_watcher(paths, recursive, debounce \\ 0) do
+    {:ok, res} = Notifiex.Native.watch(self(), paths, recursive, debounce)
     on_exit(fn -> Notifiex.Native.unwatch(res) end)
     res
   end

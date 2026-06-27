@@ -12,7 +12,7 @@ defmodule Notifiex.Native do
     force_build: System.get_env("NOTIFIEX_BUILD") in ["1", "true"] or Mix.env() != :prod,
     nif_versions: ["2.15"]
 
-  def watch(_pid, _paths, _recursive), do: :erlang.nif_error(:nif_not_loaded)
+  def watch(_pid, _paths, _recursive, _debounce_ms), do: :erlang.nif_error(:nif_not_loaded)
 
   def unwatch(_resource), do: :erlang.nif_error(:nif_not_loaded)
 end
