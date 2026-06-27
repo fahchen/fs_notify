@@ -51,6 +51,34 @@ You can also force a build for all `rustler_precompiled` packages with
 `config :rustler_precompiled, force_build_all: true`. Non-`:prod` Mix
 environments build from source by default.
 
+## Quick start
+
+Watch from a process and handle events in `handle_info/2`:
+
+```elixir
+defmodule DirWatcher do
+  use GenServer
+
+  def start_link(dir), do: GenServer.start_link(__MODULE__, dir)
+
+  @impl true
+  def init(dir) do
+    {:ok, _ref} = Notifiex.watch(dir, recursive: true)
+    {:ok, dir}
+  end
+
+  @impl true
+  def handle_info({:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}}, dir) do
+    IO.puts("#{kind}: #{Enum.join(paths, ", ")}")
+    {:noreply, dir}
+  end
+end
+
+{:ok, _pid} = DirWatcher.start_link("/path/to/dir")
+```
+
+The watch stops automatically when `DirWatcher` stops — no cleanup needed.
+
 ## Usage
 
 ```elixir
@@ -127,22 +155,16 @@ mix docs
 
 ## Releasing
 
-`.github/workflows/release.yml` cross-compiles the NIFs with
-[`philss/rustler-precompiled-action`](https://github.com/philss/rustler-precompiled-action)
-and publishes to Hex, triggered when you **publish a GitHub release**.
+Publishing a GitHub release triggers `.github/workflows/release.yml`, which
+cross-compiles the NIFs, attaches them to the release, generates the
+`rustler_precompiled` checksum file, and runs `mix hex.publish`.
 
-Prerequisites: add a `HEX_API_KEY` repository secret (`mix hex.user key generate`).
+Required steps:
 
-1. Bump the version in `mix.exs` and `native/notifiex/Cargo.toml` (keep them in
-   sync), update `CHANGELOG.md`, commit.
-2. Publish a GitHub release on tag `v<version>`:
-   ```bash
-   gh release create v0.1.0 --generate-notes
-   ```
-3. On `release: published`, the workflow builds every target and uploads the
-   artifacts to that release, then a `publish_hex` job generates the checksum
-   file (`mix rustler_precompiled.download Notifiex.Native --all`) and runs
-   `mix hex.publish`.
+1. Bump the version in `mix.exs` and `native/notifiex/Cargo.toml` (keep them in sync).
+2. Update `CHANGELOG.md`.
+3. Commit and push to `main`.
+4. Create the release: `gh release create v<version> --generate-notes`.
 
 Pushes to `main` and PRs touching `native/**` build the targets too (no upload,
 no publish) to catch cross-compile breakage early.
