@@ -22,7 +22,7 @@ defmodule NotifiexTest do
       file = Path.join(dir, "a_#{uniq()}.txt")
       File.write!(file, "hi")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 2000
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
     end
 
     @tag :tmp_dir
@@ -36,7 +36,7 @@ defmodule NotifiexTest do
       file = Path.join(b, "f_#{uniq()}.txt")
       File.write!(file, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 2000
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
     end
   end
 
@@ -51,7 +51,7 @@ defmodule NotifiexTest do
       nested = Path.join(sub, "n_#{uniq()}.txt")
       File.write!(nested, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{path: ^nested}}, 2000
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 2000
     end
 
     @tag :tmp_dir
@@ -62,7 +62,7 @@ defmodule NotifiexTest do
       start_watch!(dir, recursive: false)
       File.write!(nested, "x")
 
-      refute_receive {:notifiex_event, %Notifiex.Event{path: ^nested}}, 1000
+      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
     end
   end
 
@@ -74,7 +74,7 @@ defmodule NotifiexTest do
       file = Path.join(dir, "d_#{uniq()}.txt")
       File.write!(file, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 3000
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
     end
   end
 
@@ -86,7 +86,7 @@ defmodule NotifiexTest do
 
       file = Path.join(dir, "after_#{uniq()}.txt")
       File.write!(file, "x")
-      refute_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 1000
+      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 1000
     end
 
     @tag :tmp_dir

@@ -73,13 +73,14 @@ enum Detail {
 }
 
 /// Event pushed to Elixir, encoded as the existing `%Notifiex.Event{}` struct.
-/// One is sent per affected path.
+/// Mirrors `notify::Event`: one struct per notify event, carrying all its paths
+/// (e.g. a reconciled rename carries `[from, to]`).
 #[derive(rustler::NifStruct)]
 #[module = "Notifiex.Event"]
 struct Event {
     kind: Atom,
     detail: Detail,
-    path: String,
+    paths: Vec<String>,
 }
 
 /// Watch options, decoded from the Elixir options map.
@@ -238,40 +239,41 @@ fn map_event_kind(ek: &EventKind) -> (Atom, Detail) {
     }
 }
 
-/// True when `path` should be forwarded under the current `filter_roots`.
+/// True when `event` should be forwarded under the current `filter_roots`.
 ///
 /// `None` (recursive mode) always forwards. `Some(roots)` (non-recursive)
-/// forwards only paths whose parent is one of the watched roots, since macOS
-/// FSEvents is inherently recursive.
-fn path_allowed(filter_roots: &Option<Vec<PathBuf>>, path: &Path) -> bool {
+/// forwards only events with a path whose parent is one of the watched roots,
+/// since macOS FSEvents is inherently recursive.
+fn should_forward(filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) -> bool {
     match filter_roots {
         None => true,
-        Some(roots) => path
-            .parent()
-            .is_some_and(|parent| roots.iter().any(|r| r.as_path() == parent)),
+        Some(roots) => event.paths.iter().any(|p| {
+            p.parent()
+                .is_some_and(|parent| roots.iter().any(|r| r.as_path() == parent))
+        }),
     }
 }
 
-/// Send one `{:notifiex_event, %Event{}}` message per allowed path in `event`.
+/// Send one `{:notifiex_event, %Event{}}` message mirroring `event` (all paths).
 /// Shared by both the raw and debounced handlers.
 fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) {
-    for path in &event.paths {
-        if !path_allowed(filter_roots, path) {
-            continue;
-        }
-
-        // `Detail` is not `Copy`, so build the (kind, detail) pair per path.
-        let (kind, detail) = map_event_kind(&event.kind);
-
-        let ev = Event {
-            kind,
-            detail,
-            path: path.to_string_lossy().into_owned(),
-        };
-
-        let mut msg_env = OwnedEnv::new();
-        let _ = msg_env.send_and_clear(pid, |env| (notifiex_event(), ev).encode(env));
+    if !should_forward(filter_roots, event) {
+        return;
     }
+
+    let (kind, detail) = map_event_kind(&event.kind);
+    let ev = Event {
+        kind,
+        detail,
+        paths: event
+            .paths
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+    };
+
+    let mut msg_env = OwnedEnv::new();
+    let _ = msg_env.send_and_clear(pid, |env| (notifiex_event(), ev).encode(env));
 }
 
 /// Selected notify backend: the default OS backend or the polling watcher.

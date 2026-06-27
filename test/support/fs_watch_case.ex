@@ -59,8 +59,8 @@ defmodule Notifiex.FsWatchCase do
     File.write!(sentinel, "x")
 
     receive do
-      {:notifiex_event, %Notifiex.Event{path: ^sentinel}} -> File.rm(sentinel)
-      {:notifiex_event, %Notifiex.Event{}} -> arm_loop(sentinel, attempts)
+      {:notifiex_event, %Notifiex.Event{paths: paths}} ->
+        if sentinel in paths, do: File.rm(sentinel), else: arm_loop(sentinel, attempts)
     after
       200 -> arm_loop(sentinel, attempts - 1)
     end

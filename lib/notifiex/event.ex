@@ -1,11 +1,13 @@
 defmodule Notifiex.Event do
   @moduledoc """
-  A filesystem event delivered by a watcher. One event is delivered per
-  affected path as `{:notifiex_event, %Notifiex.Event{}}`.
+  A filesystem event delivered by a watcher as
+  `{:notifiex_event, %Notifiex.Event{}}`, mirroring notify-rs's event: one
+  struct per event, carrying all affected `paths` (a reconciled rename carries
+  `[from, to]`).
 
   `kind` is the top-level category; `detail` faithfully mirrors notify-rs's
   nested `EventKind` sub-kinds — a bare atom or a `{group, sub}` tuple. For
-  example `:create`+`:file`, `:modify`+`{:name, :to}`, `:access`+`{:open, :write}`.
+  example `:create`+`:file`, `:modify`+`{:name, :both}`, `:access`+`{:open, :write}`.
 
   Note: notify reports different event kinds per platform, so do not rely on a
   specific `kind`/`detail` for the same operation across OSes.
@@ -90,6 +92,6 @@ defmodule Notifiex.Event do
   typed_structor do
     field :kind, kind(), enforce: true
     field :detail, detail(), enforce: true
-    field :path, String.t(), enforce: true
+    field :paths, [String.t()], enforce: true
   end
 end

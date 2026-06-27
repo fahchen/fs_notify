@@ -3,12 +3,13 @@ defmodule Notifiex do
   Filesystem watcher backed by notify-rs (via Rustler).
 
   Watch one or more paths and receive each filesystem event in your process as
-  `{:notifiex_event, %Notifiex.Event{}}` — one message per affected path.
+  `{:notifiex_event, %Notifiex.Event{}}` (mirroring notify-rs: one message per
+  event, carrying all affected `paths`).
 
       {:ok, ref} = Notifiex.watch("/some/dir", recursive: true)
       {:ok, ref} = Notifiex.watch(["/dir/a", "/dir/b"])
       receive do
-        {:notifiex_event, %Notifiex.Event{kind: kind, path: path}} -> handle(kind, path)
+        {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} -> handle(kind, paths)
       end
       Notifiex.unwatch(ref)
 

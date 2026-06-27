@@ -8,9 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Events are now pushed natively, one `{:notifiex_event, %Notifiex.Event{}}`
-  message per affected path. `%Notifiex.Event{}` carries a single `path`
-  (previously `paths` list; previously also batched via a GenServer).
+- Events are pushed natively as `{:notifiex_event, %Notifiex.Event{}}`, one per
+  notify event, mirroring notify-rs (the struct carries all `paths`; a
+  reconciled rename carries `[from, to]`). Previously batched via a GenServer.
 - Removed the `Notifiex.Watcher` GenServer, `Notifiex.Application`, the
   `DynamicSupervisor`, and the `:filter` option (notify has no native event
   filtering — filter in your own process). The watch is tied to the subscriber

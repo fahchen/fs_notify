@@ -60,10 +60,10 @@ environments build from source by default.
 # A single watcher can cover several paths:
 {:ok, ref} = Notifiex.watch(["/path/a", "/path/b"])
 
-# Receive events — one message per affected path.
+# Receive events — one message per event, carrying all affected paths.
 receive do
-  {:notifiex_event, %Notifiex.Event{kind: kind, path: path}} ->
-    IO.inspect({kind, path})
+  {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} ->
+    IO.inspect({kind, paths})
 end
 
 # Stop watching. Optional — the native watch also stops automatically when the
@@ -76,17 +76,17 @@ subscriber process.
 
 ### Message shape
 
-Each affected path arrives as its own message:
+Each notify event arrives as its own message:
 
 ```elixir
-{:notifiex_event, %Notifiex.Event{kind: kind, detail: detail, path: path}}
+{:notifiex_event, %Notifiex.Event{kind: kind, detail: detail, paths: paths}}
 ```
 
 - `kind` — top-level category: `:any | :access | :create | :modify | :remove | :other`.
 - `detail` — notify sub-kind under `kind`: a bare atom (`:file`, `:folder`, `:read`,
   `:any`, `:other`) or a `{group, sub}` tuple (`{:data, :content}`, `{:metadata, :write_time}`,
-  `{:name, :to}`, `{:open, :write}`, `{:close, :read}`). See `Notifiex.Event`.
-- `path` — the affected path as a binary.
+  `{:name, :both}`, `{:open, :write}`, `{:close, :read}`). See `Notifiex.Event`.
+- `paths` — affected paths as binaries; a reconciled rename carries `[from, to]`.
 
 > notify reports different event kinds per platform, so do not rely on a
 > specific `kind`/`detail` for the same operation across OSes.
