@@ -28,7 +28,7 @@ defmodule NotifiexTest do
     end
 
     @tag :tmp_dir
-    @fs ["a", "b"]
+    @fs ["a/", "b/"]
     test "watches a list of paths with one watcher", %{tmp_dir: dir} do
       a = Path.join(dir, "a")
       b = Path.join(dir, "b")
@@ -46,7 +46,7 @@ defmodule NotifiexTest do
 
   describe "watch/2 recursion" do
     @tag :tmp_dir
-    @fs ["sub"]
+    @fs ["sub/"]
     test "recursive watcher reports nested changes", %{tmp_dir: dir} do
       sub = Path.join(dir, "sub")
 
@@ -61,7 +61,7 @@ defmodule NotifiexTest do
     end
 
     @tag :tmp_dir
-    @fs ["sub"]
+    @fs ["sub/"]
     test "non-recursive watcher ignores nested changes", %{tmp_dir: dir} do
       nested = Path.join([dir, "sub", "deep.txt"])
 

@@ -14,7 +14,8 @@ defmodule Notifiex.FsWatchCase do
     quote do
       import Notifiex.FsWatchCase
 
-      # `@fs ["a", "sub/deep"]` pre-creates those dirs under `tmp_dir`.
+      # `@fs ["a/", "b", "c/d/e"]` pre-creates, under `tmp_dir`: dir `a`, file
+      # `b`, and file `c/d/e` (with dirs `c` and `c/d`). Trailing `/` = dir.
       ExUnit.Case.register_attribute(__MODULE__, :fs)
     end
   end
@@ -24,10 +25,21 @@ defmodule Notifiex.FsWatchCase do
 
   setup context do
     if dir = context[:tmp_dir] do
-      for entry <- context.registered[:fs] || [], do: File.mkdir_p!(Path.join(dir, entry))
+      for entry <- context.registered[:fs] || [], do: create_entry(dir, entry)
     end
 
     :ok
+  end
+
+  defp create_entry(dir, entry) do
+    path = Path.join(dir, entry)
+
+    if String.ends_with?(entry, "/") do
+      File.mkdir_p!(path)
+    else
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "")
+    end
   end
 
   def uniq, do: System.unique_integer([:positive])
