@@ -1,7 +1,7 @@
-//! Rustler NIF backing `Notifiex` — wraps a notify-rs watcher (`RecommendedWatcher`
+//! Rustler NIF backing `FsNotify` — wraps a notify-rs watcher (`RecommendedWatcher`
 //! or `PollWatcher`, optionally behind a `notify-debouncer-full` debouncer) and
 //! forwards filesystem events to an Elixir
-//! process as `{:notifiex_event, %Notifiex.Event{kind, detail, path}}` messages,
+//! process as `{:fs_notify_event, %FsNotify.Event{kind, detail, path}}` messages,
 //! one message per affected path of each (debounced) notify event.
 //!
 //! The watcher is held inside a [`WatcherResource`]. The OS watch is stopped
@@ -28,7 +28,7 @@ use rustler::{Atom, Encoder, Env, LocalPid, Monitor, OwnedEnv, Resource, Resourc
 rustler::atoms! {
     ok,
     error,
-    notifiex_event,
+    fs_notify_event,
     // backend selectors
     recommended,
     poll,
@@ -72,11 +72,11 @@ enum Detail {
     Pair((Atom, Atom)),
 }
 
-/// Event pushed to Elixir, encoded as the existing `%Notifiex.Event{}` struct.
+/// Event pushed to Elixir, encoded as the existing `%FsNotify.Event{}` struct.
 /// Mirrors `notify::Event`: one struct per notify event, carrying all its paths
 /// (e.g. a reconciled rename carries `[from, to]`).
 #[derive(rustler::NifStruct)]
-#[module = "Notifiex.Event"]
+#[module = "FsNotify.Event"]
 struct Event {
     kind: Atom,
     detail: Detail,
@@ -254,7 +254,7 @@ fn should_forward(filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) -> b
     }
 }
 
-/// Send one `{:notifiex_event, %Event{}}` message mirroring `event` (all paths).
+/// Send one `{:fs_notify_event, %Event{}}` message mirroring `event` (all paths).
 /// Shared by both the raw and debounced handlers.
 fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) {
     if !should_forward(filter_roots, event) {
@@ -273,7 +273,7 @@ fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &No
     };
 
     let mut msg_env = OwnedEnv::new();
-    let _ = msg_env.send_and_clear(pid, |env| (notifiex_event(), ev).encode(env));
+    let _ = msg_env.send_and_clear(pid, |env| (fs_notify_event(), ev).encode(env));
 }
 
 /// Selected notify backend: the default OS backend or the polling watcher.
@@ -323,7 +323,7 @@ fn debounce_handler(
     }
 }
 
-/// Create a watcher over `paths`, sending one `{:notifiex_event, %Notifiex.Event{}}`
+/// Create a watcher over `paths`, sending one `{:fs_notify_event, %FsNotify.Event{}}`
 /// message per (debounced) event to `pid`.
 ///
 /// Returns `{:ok, resource}` or `{:error, reason}`. With `recursive = false`,
@@ -444,4 +444,4 @@ fn unwatch(resource: ResourceArc<WatcherResource>) -> Atom {
     ok()
 }
 
-rustler::init!("Elixir.Notifiex.Native");
+rustler::init!("Elixir.FsNotify.Native");

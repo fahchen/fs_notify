@@ -1,16 +1,16 @@
-defmodule NotifiexTest do
-  use Notifiex.FsWatchCase, async: false
+defmodule FsNotifyTest do
+  use FsNotify.FsWatchCase, async: false
   @moduletag :integration
 
   describe "watch/2 return value" do
     @tag :tmp_dir
     test "returns {:ok, ref} for a valid path", %{tmp_dir: dir} do
-      assert {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      on_exit(fn -> Notifiex.unwatch(ref) end)
+      assert {:ok, ref} = FsNotify.watch(dir, recursive: false)
+      on_exit(fn -> FsNotify.unwatch(ref) end)
     end
 
     test "returns {:error, _} for a non-existent path" do
-      assert {:error, _reason} = Notifiex.watch("/no/such/notifiex/path")
+      assert {:error, _reason} = FsNotify.watch("/no/such/fs_notify/path")
     end
   end
 
@@ -22,7 +22,7 @@ defmodule NotifiexTest do
       file = Path.join(dir, "a_#{uniq()}.txt")
       File.write!(file, "hi")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
+      assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 2000
     end
 
     @tag :tmp_dir
@@ -36,7 +36,7 @@ defmodule NotifiexTest do
       file = Path.join(b, "f_#{uniq()}.txt")
       File.write!(file, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
+      assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 2000
     end
   end
 
@@ -51,7 +51,7 @@ defmodule NotifiexTest do
       nested = Path.join(sub, "n_#{uniq()}.txt")
       File.write!(nested, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 2000
+      assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^nested]}}, 2000
     end
 
     @tag :tmp_dir
@@ -62,7 +62,7 @@ defmodule NotifiexTest do
       start_watch!(dir, recursive: false)
       File.write!(nested, "x")
 
-      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
+      refute_receive {:fs_notify_event, %FsNotify.Event{paths: [^nested]}}, 1000
     end
   end
 
@@ -74,7 +74,7 @@ defmodule NotifiexTest do
       file = Path.join(dir, "d_#{uniq()}.txt")
       File.write!(file, "x")
 
-      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
+      assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 3000
     end
   end
 
@@ -82,18 +82,18 @@ defmodule NotifiexTest do
     @tag :tmp_dir
     test "stops delivery", %{tmp_dir: dir} do
       ref = start_watch!(dir, recursive: false)
-      assert :ok = Notifiex.unwatch(ref)
+      assert :ok = FsNotify.unwatch(ref)
 
       file = Path.join(dir, "after_#{uniq()}.txt")
       File.write!(file, "x")
-      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 1000
+      refute_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 1000
     end
 
     @tag :tmp_dir
     test "is idempotent", %{tmp_dir: dir} do
-      {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      assert :ok = Notifiex.unwatch(ref)
-      assert :ok = Notifiex.unwatch(ref)
+      {:ok, ref} = FsNotify.watch(dir, recursive: false)
+      assert :ok = FsNotify.unwatch(ref)
+      assert :ok = FsNotify.unwatch(ref)
     end
   end
 
@@ -104,7 +104,7 @@ defmodule NotifiexTest do
 
       sub =
         spawn(fn ->
-          {:ok, _ref} = Notifiex.watch(dir, recursive: false)
+          {:ok, _ref} = FsNotify.watch(dir, recursive: false)
           send(test, :watching)
           Process.sleep(:infinity)
         end)
@@ -115,8 +115,8 @@ defmodule NotifiexTest do
 
       # The native `down` callback ran on subscriber death; the VM stays healthy
       # and new watches still work.
-      {:ok, ref} = Notifiex.watch(dir, recursive: false)
-      assert :ok = Notifiex.unwatch(ref)
+      {:ok, ref} = FsNotify.watch(dir, recursive: false)
+      assert :ok = FsNotify.unwatch(ref)
     end
   end
 end

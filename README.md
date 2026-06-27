@@ -1,4 +1,9 @@
-# Notifiex
+# FsNotify
+
+[![Hex.pm](https://img.shields.io/hexpm/v/fs_notify.svg)](https://hex.pm/packages/fs_notify)
+[![HexDocs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/fs_notify)
+[![License](https://img.shields.io/hexpm/l/fs_notify.svg)](https://github.com/fahchen/fs_notify/blob/main/LICENSE)
+[![CI](https://github.com/fahchen/fs_notify/actions/workflows/ci.yml/badge.svg)](https://github.com/fahchen/fs_notify/actions/workflows/ci.yml)
 
 Cross-platform filesystem watcher for Elixir, backed by
 [notify-rs](https://github.com/notify-rs/notify) via
@@ -13,7 +18,7 @@ into the BEAM.
 
 - Native, low-overhead watching via notify-rs (no polling).
 - Each event is delivered straight to a subscriber process as
-  `{:notifiex_event, %Notifiex.Event{}}` — one message per event.
+  `{:fs_notify_event, %FsNotify.Event{}}` — one message per event.
 - Watch one path or many with a single watcher; recursive or not.
 - Fine-grained event kinds (`:create`, `:modify`, `:remove`, `:access`,
   `:other`) with the notify subtype preserved in `detail`.
@@ -22,17 +27,17 @@ into the BEAM.
 
 ## Installation
 
-Add `notifiex` to your deps in `mix.exs`:
+Add `fs_notify` to your deps in `mix.exs`:
 
 ```elixir
 def deps do
   [
-    {:notifiex, "~> 0.1.0"}
+    {:fs_notify, "~> 0.1.0"}
   ]
 end
 ```
 
-Notifiex ships **precompiled NIFs** via
+FsNotify ships **precompiled NIFs** via
 [`rustler_precompiled`](https://hexdocs.pm/rustler_precompiled), so a Rust
 toolchain is **not** required for the supported targets (macOS / Linux /
 Windows on x86_64 and aarch64). The artifact for your platform is downloaded
@@ -44,7 +49,7 @@ To compile the NIF locally instead of downloading it (e.g. an unsupported
 target, or to hack on the Rust code), force a build — this needs `cargo`:
 
 ```bash
-NOTIFIEX_BUILD=1 mix compile
+FS_NOTIFY_BUILD=1 mix compile
 ```
 
 You can also force a build for all `rustler_precompiled` packages with
@@ -63,12 +68,12 @@ defmodule DirWatcher do
 
   @impl true
   def init(dir) do
-    {:ok, _ref} = Notifiex.watch(dir, recursive: true)
+    {:ok, _ref} = FsNotify.watch(dir, recursive: true)
     {:ok, dir}
   end
 
   @impl true
-  def handle_info({:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}}, dir) do
+  def handle_info({:fs_notify_event, %FsNotify.Event{kind: kind, paths: paths}}, dir) do
     IO.puts("#{kind}: #{Enum.join(paths, ", ")}")
     {:noreply, dir}
   end
@@ -83,20 +88,20 @@ The watch stops automatically when `DirWatcher` stops — no cleanup needed.
 
 ```elixir
 # Start watching a directory (or a list of paths). Events go to the caller by default.
-{:ok, ref} = Notifiex.watch("/path/to/dir", recursive: true)
+{:ok, ref} = FsNotify.watch("/path/to/dir", recursive: true)
 
 # A single watcher can cover several paths:
-{:ok, ref} = Notifiex.watch(["/path/a", "/path/b"])
+{:ok, ref} = FsNotify.watch(["/path/a", "/path/b"])
 
 # Receive events — one message per event, carrying all affected paths.
 receive do
-  {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} ->
+  {:fs_notify_event, %FsNotify.Event{kind: kind, paths: paths}} ->
     IO.inspect({kind, paths})
 end
 
 # Stop watching. Optional — the native watch also stops automatically when the
 # subscriber process dies or `ref` is garbage-collected.
-Notifiex.unwatch(ref)
+FsNotify.unwatch(ref)
 ```
 
 Keep `ref` for as long as you want to watch; the watch is tied to the
@@ -107,13 +112,13 @@ subscriber process.
 Each notify event arrives as its own message:
 
 ```elixir
-{:notifiex_event, %Notifiex.Event{kind: kind, detail: detail, paths: paths}}
+{:fs_notify_event, %FsNotify.Event{kind: kind, detail: detail, paths: paths}}
 ```
 
 - `kind` — top-level category: `:any | :access | :create | :modify | :remove | :other`.
 - `detail` — notify sub-kind under `kind`: a bare atom (`:file`, `:folder`, `:read`,
   `:any`, `:other`) or a `{group, sub}` tuple (`{:data, :content}`, `{:metadata, :write_time}`,
-  `{:name, :both}`, `{:open, :write}`, `{:close, :read}`). See `Notifiex.Event`.
+  `{:name, :both}`, `{:open, :write}`, `{:close, :read}`). See `FsNotify.Event`.
 - `paths` — affected paths as binaries; a reconciled rename carries `[from, to]`.
 
 > notify reports different event kinds per platform, so do not rely on a
@@ -127,16 +132,16 @@ Each notify event arrives as its own message:
 | `:debounce`      | `0`              | Coalesce events over this many ms (notify-rs debouncer); 0 = off.|
 | `:backend`       | `:recommended`   | `:recommended` (OS-native) or `:poll` (portable polling).        |
 | `:poll_interval` | `0`              | Poll interval (ms) for the `:poll` backend; 0 = notify default.  |
-| `:subscriber`    | calling process  | Process that receives `{:notifiex_event, ...}` messages.         |
+| `:subscriber`    | calling process  | Process that receives `{:fs_notify_event, ...}` messages.         |
 
 ## How it works
 
 ```
-notify-rs thread  --{:notifiex_event, %Event{}}-->  subscriber process
+notify-rs thread  --{:fs_notify_event, %Event{}}-->  subscriber process
 ```
 
 The native `RecommendedWatcher` is held inside a Rustler resource. Events are
-mapped to `%Notifiex.Event{}` in Rust and pushed directly to the subscriber,
+mapped to `%FsNotify.Event{}` in Rust and pushed directly to the subscriber,
 one message per event. With `:debounce` set, events are coalesced natively via
 [`notify-debouncer-full`](https://crates.io/crates/notify-debouncer-full). The
 resource monitors the subscriber: when it dies (or when the resource is
@@ -161,7 +166,7 @@ cross-compiles the NIFs, attaches them to the release, generates the
 
 Required steps:
 
-1. Bump the version in `mix.exs` and `native/notifiex/Cargo.toml` (keep them in sync).
+1. Bump the version in `mix.exs` and `native/fs_notify/Cargo.toml` (keep them in sync).
 2. Update `CHANGELOG.md`.
 3. Commit and push to `main`.
 4. Create the release: `gh release create v<version> --generate-notes`.

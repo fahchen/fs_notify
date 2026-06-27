@@ -1,24 +1,24 @@
-defmodule Notifiex.MixProject do
+defmodule FsNotify.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/fahchen/notifiex"
+  @source_url "https://github.com/fahchen/fs_notify"
 
   def project do
     [
-      app: :notifiex,
+      app: :fs_notify,
       version: @version,
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
-      name: "Notifiex",
+      name: "FsNotify",
       description: description(),
       package: package(),
       source_url: @source_url,
       docs: docs(),
       dialyzer: [
-        plt_local_path: "priv/plts/notifiex.plt",
+        plt_local_path: "priv/plts/fs_notify.plt",
         plt_core_path: "priv/plts/core.plt",
         plt_add_apps: [:ex_unit, :mix],
         ignore_warnings: ".dialyzer_ignore.exs"
@@ -58,8 +58,8 @@ defmodule Notifiex.MixProject do
     [
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      files: ~w(lib native/notifiex/src native/notifiex/Cargo.toml
-                native/notifiex/Cargo.lock checksum-*.exs
+      files: ~w(lib native/fs_notify/src native/fs_notify/Cargo.toml
+                native/fs_notify/Cargo.lock checksum-*.exs
                 .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
@@ -79,8 +79,8 @@ defmodule Notifiex.MixProject do
         "deps.unlock --check-unused",
         "format",
         "credo --strict",
-        "cmd cargo fmt --manifest-path native/notifiex/Cargo.toml --check",
-        "cmd cargo clippy --manifest-path native/notifiex/Cargo.toml --all-targets -- -D warnings",
+        "cmd cargo fmt --manifest-path native/fs_notify/Cargo.toml --check",
+        "cmd cargo clippy --manifest-path native/fs_notify/Cargo.toml --all-targets -- -D warnings",
         "dialyzer",
         "test"
       ]

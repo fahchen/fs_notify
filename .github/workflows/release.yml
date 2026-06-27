@@ -37,13 +37,13 @@ jobs:
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "native/notifiex -> target"
+          workspaces: "native/fs_notify -> target"
           key: ${{ matrix.job.target }}
 
       - name: Extract crate version
         id: meta
         shell: bash
-        run: echo "version=$(grep '^version' native/notifiex/Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(grep '^version' native/fs_notify/Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Build precompiled NIF
         id: build
@@ -53,9 +53,9 @@ jobs:
           # disable crt-static so cross builds a dynamic library.
           RUSTFLAGS: ${{ matrix.job.rustflags }}
         with:
-          project-name: notifiex
+          project-name: fs_notify
           project-version: ${{ steps.meta.outputs.version }}
-          project-dir: "native/notifiex"
+          project-dir: "native/fs_notify"
           target: ${{ matrix.job.target }}
           nif-version: ${{ matrix.nif }}
           use-cross: ${{ matrix.job.use-cross }}
@@ -105,13 +105,13 @@ jobs:
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "native/notifiex -> target"
+          workspaces: "native/fs_notify -> target"
 
       - name: Fetch deps
         run: mix deps.get
 
       - name: Generate checksum file from the release artifacts
-        run: mix rustler_precompiled.download Notifiex.Native --all --print
+        run: mix rustler_precompiled.download FsNotify.Native --all --print
 
       - name: Publish to Hex
         run: mix hex.publish --yes

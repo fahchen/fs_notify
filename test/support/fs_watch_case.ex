@@ -1,4 +1,4 @@
-defmodule Notifiex.FsWatchCase do
+defmodule FsNotify.FsWatchCase do
   @moduledoc """
   Shared helpers for tests that drive a real filesystem watcher.
 
@@ -12,7 +12,7 @@ defmodule Notifiex.FsWatchCase do
 
   using do
     quote do
-      import Notifiex.FsWatchCase
+      import FsNotify.FsWatchCase
 
       # `@fs ["a/", "b", "c/d/e"]` pre-creates, under `tmp_dir`: dir `a`, file
       # `b`, and file `c/d/e` (with dirs `c` and `c/d`). Trailing `/` = dir.
@@ -49,7 +49,7 @@ defmodule Notifiex.FsWatchCase do
   there until its event is observed (so later writes are not dropped).
   """
   def arm!(probe_dir) do
-    sentinel = Path.join(probe_dir, ".notifiex_arm_#{uniq()}")
+    sentinel = Path.join(probe_dir, ".fs_notify_arm_#{uniq()}")
     arm_loop(sentinel, 50)
   end
 
@@ -59,7 +59,7 @@ defmodule Notifiex.FsWatchCase do
     File.write!(sentinel, "x")
 
     receive do
-      {:notifiex_event, %Notifiex.Event{paths: paths}} ->
+      {:fs_notify_event, %FsNotify.Event{paths: paths}} ->
         if sentinel in paths, do: File.rm(sentinel), else: arm_loop(sentinel, attempts)
     after
       200 -> arm_loop(sentinel, attempts - 1)
@@ -75,8 +75,8 @@ defmodule Notifiex.FsWatchCase do
       poll_interval: poll_interval
     }
 
-    {:ok, res} = Notifiex.Native.watch(self(), paths, opts)
-    on_exit(fn -> Notifiex.Native.unwatch(res) end)
+    {:ok, res} = FsNotify.Native.watch(self(), paths, opts)
+    on_exit(fn -> FsNotify.Native.unwatch(res) end)
     res
   end
 
@@ -88,15 +88,15 @@ defmodule Notifiex.FsWatchCase do
   end
 
   @doc """
-  `Notifiex.watch/2` + auto-`unwatch` on exit + `arm!`, returning the ref.
+  `FsNotify.watch/2` + auto-`unwatch` on exit + `arm!`, returning the ref.
 
-  `opts` are forwarded to `Notifiex.watch/2`. `:arm` picks the directory to arm
+  `opts` are forwarded to `FsNotify.watch/2`. `:arm` picks the directory to arm
   (default: the first watched path) — pass a subdirectory for recursive watches.
   """
   def start_watch!(paths, opts \\ []) do
     {arm_dir, watch_opts} = Keyword.pop(opts, :arm)
-    {:ok, ref} = Notifiex.watch(paths, watch_opts)
-    on_exit(fn -> Notifiex.unwatch(ref) end)
+    {:ok, ref} = FsNotify.watch(paths, watch_opts)
+    on_exit(fn -> FsNotify.unwatch(ref) end)
     arm!(arm_dir || paths |> List.wrap() |> hd())
     ref
   end

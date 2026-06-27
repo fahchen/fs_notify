@@ -1,8 +1,8 @@
-defmodule Notifiex.NativeTest do
-  use Notifiex.FsWatchCase, async: false
+defmodule FsNotify.NativeTest do
+  use FsNotify.FsWatchCase, async: false
   @moduletag :integration
 
-  alias Notifiex.Native
+  alias FsNotify.Native
 
   @tag :tmp_dir
   test "creating a file in the watched dir delivers an event for it", %{tmp_dir: dir} do
@@ -11,7 +11,7 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "a_#{uniq()}.txt")
     File.write!(file, "hi")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 2000
   end
 
   @tag :tmp_dir
@@ -22,7 +22,7 @@ defmodule Notifiex.NativeTest do
     start_watcher!([dir], false)
     File.write!(nested, "x")
 
-    refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
+    refute_receive {:fs_notify_event, %FsNotify.Event{paths: [^nested]}}, 1000
   end
 
   @tag :tmp_dir
@@ -36,7 +36,7 @@ defmodule Notifiex.NativeTest do
     nested = Path.join(sub, "c_#{uniq()}.txt")
     File.write!(nested, "y")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^nested]}}, 2000
   end
 
   @tag :tmp_dir
@@ -55,7 +55,7 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "det_#{uniq()}.txt")
     File.write!(file, "x")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file], detail: detail}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file], detail: detail}}, 2000
 
     assert is_atom(detail) or
              (is_tuple(detail) and tuple_size(detail) == 2 and
@@ -69,18 +69,18 @@ defmodule Notifiex.NativeTest do
 
     # Wait for each event before the next op so the backend doesn't coalesce them.
     File.write!(file, "a")
-    assert_receive {:notifiex_event, %Notifiex.Event{kind: :create, paths: [^file]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{kind: :create, paths: [^file]}}, 2000
 
     File.write!(file, "b")
-    assert_receive {:notifiex_event, %Notifiex.Event{kind: :modify, paths: [^file]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{kind: :modify, paths: [^file]}}, 2000
 
     File.rm!(file)
-    assert_receive {:notifiex_event, %Notifiex.Event{kind: :remove, paths: [^file]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{kind: :remove, paths: [^file]}}, 2000
   end
 
   test "watch on non-existent path returns {:error, _}" do
     opts = %{recursive: false, debounce: 0, backend: :recommended, poll_interval: 0}
-    assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], opts)
+    assert {:error, _reason} = Native.watch(self(), ["/no/such/fs_notify/path"], opts)
   end
 
   @tag :tmp_dir
@@ -90,7 +90,7 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "p_#{uniq()}.txt")
     File.write!(file, "x")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 3000
   end
 
   @tag :tmp_dir
@@ -104,12 +104,12 @@ defmodule Notifiex.NativeTest do
     arm!(a)
     file_a = Path.join(a, "fa_#{uniq()}.txt")
     File.write!(file_a, "x")
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file_a]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file_a]}}, 2000
 
     arm!(b)
     file_b = Path.join(b, "fb_#{uniq()}.txt")
     File.write!(file_b, "y")
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file_b]}}, 2000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file_b]}}, 2000
   end
 
   @tag :tmp_dir
@@ -119,6 +119,6 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "d_#{uniq()}.txt")
     File.write!(file, "x")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
+    assert_receive {:fs_notify_event, %FsNotify.Event{paths: [^file]}}, 3000
   end
 end

@@ -1,7 +1,7 @@
-defmodule Notifiex.Event do
+defmodule FsNotify.Event do
   @moduledoc """
   A filesystem event delivered by a watcher as
-  `{:notifiex_event, %Notifiex.Event{}}`, mirroring notify-rs's event: one
+  `{:fs_notify_event, %FsNotify.Event{}}`, mirroring notify-rs's event: one
   struct per event, carrying all affected `paths` (a reconciled rename carries
   `[from, to]`).
 

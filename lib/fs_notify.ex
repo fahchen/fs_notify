@@ -1,17 +1,17 @@
-defmodule Notifiex do
+defmodule FsNotify do
   @moduledoc """
   Filesystem watcher backed by notify-rs (via Rustler).
 
   Watch one or more paths and receive each filesystem event in your process as
-  `{:notifiex_event, %Notifiex.Event{}}` (mirroring notify-rs: one message per
+  `{:fs_notify_event, %FsNotify.Event{}}` (mirroring notify-rs: one message per
   event, carrying all affected `paths`).
 
-      {:ok, ref} = Notifiex.watch("/some/dir", recursive: true)
-      {:ok, ref} = Notifiex.watch(["/dir/a", "/dir/b"])
+      {:ok, ref} = FsNotify.watch("/some/dir", recursive: true)
+      {:ok, ref} = FsNotify.watch(["/dir/a", "/dir/b"])
       receive do
-        {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} -> handle(kind, paths)
+        {:fs_notify_event, %FsNotify.Event{kind: kind, paths: paths}} -> handle(kind, paths)
       end
-      Notifiex.unwatch(ref)
+      FsNotify.unwatch(ref)
 
   The watch is tied to the subscriber process: it stops automatically when that
   process dies (and also if `ref` is garbage-collected). `unwatch/1` stops it
@@ -34,9 +34,9 @@ defmodule Notifiex do
 
   ## Examples
 
-      {:ok, ref} = Notifiex.watch("/tmp/dir", recursive: true)
-      {:ok, ref} = Notifiex.watch(["/tmp/a", "/tmp/b"], debounce: 100)
-      {:ok, ref} = Notifiex.watch("/tmp/dir", backend: :poll, poll_interval: 200)
+      {:ok, ref} = FsNotify.watch("/tmp/dir", recursive: true)
+      {:ok, ref} = FsNotify.watch(["/tmp/a", "/tmp/b"], debounce: 100)
+      {:ok, ref} = FsNotify.watch("/tmp/dir", backend: :poll, poll_interval: 200)
   """
   @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, binary()}
   def watch(path, opts \\ []) do
@@ -49,7 +49,7 @@ defmodule Notifiex do
       poll_interval: Keyword.get(opts, :poll_interval, 0)
     }
 
-    Notifiex.Native.watch(subscriber, List.wrap(path), native_opts)
+    FsNotify.Native.watch(subscriber, List.wrap(path), native_opts)
   end
 
   @doc """
@@ -57,9 +57,9 @@ defmodule Notifiex do
 
   ## Examples
 
-      {:ok, ref} = Notifiex.watch("/tmp/dir")
-      :ok = Notifiex.unwatch(ref)
+      {:ok, ref} = FsNotify.watch("/tmp/dir")
+      :ok = FsNotify.unwatch(ref)
   """
   @spec unwatch(reference()) :: :ok
-  def unwatch(ref), do: Notifiex.Native.unwatch(ref)
+  def unwatch(ref), do: FsNotify.Native.unwatch(ref)
 end

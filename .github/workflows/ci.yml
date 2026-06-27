@@ -61,8 +61,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native/notifiex/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('native/notifiex/Cargo.lock') }}
+            native/fs_notify/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('native/fs_notify/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -78,11 +78,11 @@ jobs:
 
       - name: Rust format check
         if: ${{ matrix.lint }}
-        run: cargo fmt --manifest-path native/notifiex/Cargo.toml --check
+        run: cargo fmt --manifest-path native/fs_notify/Cargo.toml --check
 
       - name: Clippy
         if: ${{ matrix.lint }}
-        run: cargo clippy --manifest-path native/notifiex/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path native/fs_notify/Cargo.toml --all-targets -- -D warnings
 
       - name: Check formatting
         if: ${{ matrix.lint }}

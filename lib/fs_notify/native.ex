@@ -1,15 +1,15 @@
-defmodule Notifiex.Native do
+defmodule FsNotify.Native do
   @moduledoc false
   version = Mix.Project.config()[:version]
 
   use RustlerPrecompiled,
-    otp_app: :notifiex,
-    crate: "notifiex",
-    base_url: "https://github.com/fahchen/notifiex/releases/download/v#{version}",
+    otp_app: :fs_notify,
+    crate: "fs_notify",
+    base_url: "https://github.com/fahchen/fs_notify/releases/download/v#{version}",
     version: version,
     # Build from source for non-prod (our repo, contributors) or when explicitly
     # asked; consumers in :prod download the precompiled NIF for their target.
-    force_build: System.get_env("NOTIFIEX_BUILD") in ["1", "true"] or Mix.env() != :prod,
+    force_build: System.get_env("FS_NOTIFY_BUILD") in ["1", "true"] or Mix.env() != :prod,
     nif_versions: ["2.15"]
 
   @typedoc """
@@ -29,14 +29,14 @@ defmodule Notifiex.Native do
 
   @doc """
   Start a native watcher over `paths`, sending one
-  `{:notifiex_event, %Notifiex.Event{}}` message per event to `pid`.
+  `{:fs_notify_event, %FsNotify.Event{}}` message per event to `pid`.
 
   Returns `{:ok, resource}` or `{:error, reason}`. See `t:opts/0`.
 
   ## Examples
 
       opts = %{recursive: true, debounce: 0, backend: :recommended, poll_interval: 0}
-      {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], opts)
+      {:ok, ref} = FsNotify.Native.watch(self(), ["/tmp/dir"], opts)
   """
   @spec watch(pid(), [binary()], opts()) :: {:ok, reference()} | {:error, binary()}
   def watch(_pid, _paths, _opts), do: :erlang.nif_error(:nif_not_loaded)
@@ -47,8 +47,8 @@ defmodule Notifiex.Native do
   ## Examples
 
       opts = %{recursive: true, debounce: 0, backend: :recommended, poll_interval: 0}
-      {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], opts)
-      :ok = Notifiex.Native.unwatch(ref)
+      {:ok, ref} = FsNotify.Native.watch(self(), ["/tmp/dir"], opts)
+      :ok = FsNotify.Native.unwatch(ref)
   """
   @spec unwatch(reference()) :: :ok
   def unwatch(_resource), do: :erlang.nif_error(:nif_not_loaded)

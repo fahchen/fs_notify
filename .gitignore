@@ -20,10 +20,10 @@ erl_crash.dump
 *.ez
 
 # Ignore package tarball (built via "mix hex.build").
-notifiex-*.tar
+fs_notify-*.tar
 
 # Rustler/cargo build artifacts.
-/native/notifiex/target/
+/native/fs_notify/target/
 /priv/native/
 
 # Dialyzer PLT files.
