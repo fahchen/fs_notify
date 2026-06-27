@@ -4,89 +4,105 @@ defmodule Notifiex.NativeTest do
 
   alias Notifiex.Native
 
-  # Wait for a {:notifiex_raw, event} matching `pred`, up to `timeout`.
-  defp await_event(pred, timeout \\ 3000) do
-    receive do
-      {:notifiex_raw, e} -> if pred.(e), do: true, else: await_event(pred, timeout)
-    after
-      timeout -> false
-    end
-  end
+  defp now, do: System.monotonic_time(:millisecond)
 
-  # Assert no event matching `pred` arrives within `window` ms.
-  defp refute_event(pred, window \\ 1000) do
-    deadline = System.monotonic_time(:millisecond) + window
-    do_refute(pred, deadline)
-  end
-
-  defp do_refute(pred, deadline) do
-    remaining = deadline - System.monotonic_time(:millisecond)
+  # Drain {:notifiex_raw, _} messages until one matches `pred` or `deadline`
+  # passes. Draining continuously (rather than polling a fixed window) avoids
+  # resonating with the backend's delivery latency.
+  defp await_event(pred, deadline) do
+    remaining = deadline - now()
 
     if remaining <= 0 do
-      true
+      false
     else
       receive do
-        {:notifiex_raw, e} -> if pred.(e), do: false, else: do_refute(pred, deadline)
+        {:notifiex_raw, e} -> pred.(e) or await_event(pred, deadline)
       after
-        remaining -> true
+        remaining -> false
       end
     end
   end
 
-  # FSEvents (macOS) arms its stream asynchronously and silently drops events
-  # that occur before it is live, and a recursive subtree can take extra time
-  # to register under load. Rather than guess a delay, keep performing `write`
-  # until an event matching `pred` arrives. A unique path lets the caller match
-  # precisely and ignore stale mailbox messages from prior watchers.
-  defp until_event(write, pred, attempts \\ 30) do
-    Enum.reduce_while(1..attempts, false, fn _, _ ->
-      write.()
-      # Window must exceed FSEvents' batching latency (~1s) so a post-arm write
-      # is not missed; inotify delivers far sooner so this only adds slack.
-      if await_event(pred, 500), do: {:halt, true}, else: {:cont, false}
-    end)
+  # Trigger `write` repeatedly from a helper process while the caller drains
+  # events, until one matches `pred` or `timeout` elapses. The continuous
+  # writer defeats FSEvents' habit of dropping events that predate the armed
+  # stream, without guessing a delay; inotify just matches on the first write.
+  defp until_event(write, pred, timeout \\ 8000) do
+    writer = spawn(fn -> write_loop(write) end)
+
+    try do
+      await_event(pred, now() + timeout)
+    after
+      Process.exit(writer, :kill)
+    end
+  end
+
+  defp write_loop(write) do
+    write.()
+    Process.sleep(200)
+    write_loop(write)
+  end
+
+  # Assert no event matching `pred` arrives within `window` ms.
+  defp refute_event(pred, window \\ 1500) do
+    deadline = now() + window
+    not await_event(pred, deadline)
   end
 
   # Bring a watcher's stream live for `probe_dir` by writing a unique sentinel
-  # there until its event is observed.
+  # there until its event is observed. A unique path ignores stale mailbox
+  # messages from a previously-stopped watcher on the same directory.
   defp arm!(probe_dir) do
     sentinel = Path.join(probe_dir, ".notifiex_arm_#{System.unique_integer([:positive])}")
-    armed? = until_event(fn -> File.write!(sentinel, "x") end, &(sentinel in &1.paths))
-    if armed?, do: File.rm(sentinel), else: flunk("watcher never armed")
+
+    if until_event(fn -> File.write!(sentinel, "x") end, &(sentinel in &1.paths)) do
+      File.rm(sentinel)
+    else
+      flunk("watcher never armed")
+    end
   end
+
+  defp uniq, do: System.unique_integer([:positive])
 
   @tag :tmp_dir
   test "T14: creating a file in the watched dir delivers an event for it", %{tmp_dir: dir} do
     assert {:ok, _res} = Native.watcher_create(self(), dir, false)
-    arm!(dir)
     prefix = Path.join(dir, "a_")
 
     # notify's event *kinds* vary by platform (Create on macOS/FSEvents, but a
     # write may surface as Modify/Access on Linux/inotify), so assert on the
-    # path, not the kind. Each retry creates a brand-new file.
+    # path, not the kind. Each write uses a fresh name.
     assert until_event(
-             fn -> File.write!(prefix <> "#{System.unique_integer([:positive])}.txt", "hi") end,
+             fn -> File.write!("#{prefix}#{uniq()}.txt", "hi") end,
              fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
            )
   end
 
   @tag :tmp_dir
-  test "T15: recursive:true delivers nested create; recursive:false does not", %{tmp_dir: dir} do
-    sub = Path.join(dir, "sub")
-    File.mkdir_p!(sub)
-    nested = Path.join(sub, "b.txt")
+  test "T15: recursive:true delivers nested change; recursive:false does not", %{tmp_dir: dir} do
+    # Independent roots so neither watcher reuses a path the other tore down.
+    nr_root = Path.join(dir, "nr")
+    nr_sub = Path.join(nr_root, "sub")
+    File.mkdir_p!(nr_sub)
+    nested = Path.join(nr_sub, "b.txt")
 
     # non-recursive: arm on the root, then a nested change must NOT arrive
-    {:ok, res_nr} = Native.watcher_create(self(), dir, false)
-    arm!(dir)
+    {:ok, _res_nr} = Native.watcher_create(self(), nr_root, false)
+    arm!(nr_root)
     File.write!(nested, "x")
     assert refute_event(fn e -> nested in e.paths end)
-    Native.watcher_unwatch(res_nr)
 
-    # recursive: a nested change must arrive
-    nested2 = Path.join(sub, "c.txt")
-    {:ok, _res_r} = Native.watcher_create(self(), dir, true)
-    assert until_event(fn -> File.write!(nested2, "y") end, &(nested2 in &1.paths))
+    # recursive (separate root): a nested change must arrive
+    rec_root = Path.join(dir, "rec")
+    rec_sub = Path.join(rec_root, "sub")
+    File.mkdir_p!(rec_sub)
+    {:ok, _res_r} = Native.watcher_create(self(), rec_root, true)
+    nprefix = Path.join(rec_sub, "c_")
+
+    assert until_event(
+             fn -> File.write!("#{nprefix}#{uniq()}.txt", "y") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, nprefix)) end
+           )
   end
 
   test "T16: watcher_create on non-existent path returns {:error, _}" do
