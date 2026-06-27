@@ -9,9 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use notify::event::{CreateKind, ModifyKind, RemoveKind};
-use notify::{
-    Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
-};
+use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rustler::{Encoder, Env, LocalPid, OwnedEnv, Resource, ResourceArc, Term};
 
 rustler::atoms! {
@@ -86,28 +84,32 @@ fn encode_event<'a>(env: Env<'a>, event: &Event) -> Term<'a> {
 
     let mut map = Term::map_new(env);
     map = map.map_put(kind(), kind_atom(env, &event.kind)).unwrap();
-    map = map.map_put(detail(), detail_atom(env, &event.kind)).unwrap();
+    map = map
+        .map_put(detail(), detail_atom(env, &event.kind))
+        .unwrap();
     map = map.map_put(paths(), path_terms.encode(env)).unwrap();
     map
 }
 
-/// Create a watcher on `path`, sending events to `pid`.
+/// Create a watcher over `paths`, sending events to `pid`.
 ///
 /// Returns `{:ok, resource}` or `{:error, reason}`. With `recursive = false`,
-/// events are filtered to those whose parent is exactly the watched directory
+/// events are filtered to those whose parent is one of the watched dirs
 /// (macOS FSEvents is inherently recursive).
 #[rustler::nif]
 fn watcher_create<'a>(
     env: Env<'a>,
     pid: LocalPid,
-    path: String,
+    paths: Vec<String>,
     recursive: bool,
 ) -> Term<'a> {
-    let root = PathBuf::from(&path);
-
     // FSEvents on macOS is inherently recursive; for NonRecursive we filter in
-    // the callback so only events whose path's parent is the watched dir pass.
-    let filter_root = if recursive { None } else { Some(root.clone()) };
+    // the callback so only events whose path's parent is a watched dir pass.
+    let filter_roots: Option<Vec<PathBuf>> = if recursive {
+        None
+    } else {
+        Some(paths.iter().map(PathBuf::from).collect())
+    };
 
     let handler = move |res: notify::Result<Event>| {
         let event = match res {
@@ -115,12 +117,12 @@ fn watcher_create<'a>(
             Err(_) => return,
         };
 
-        let forward = match &filter_root {
+        let forward = match &filter_roots {
             None => true,
-            Some(root) => event
-                .paths
-                .iter()
-                .any(|p| p.parent() == Some(root.as_path())),
+            Some(roots) => event.paths.iter().any(|p| {
+                p.parent()
+                    .is_some_and(|parent| roots.iter().any(|r| r.as_path() == parent))
+            }),
         };
         if !forward {
             return;
@@ -145,8 +147,10 @@ fn watcher_create<'a>(
         RecursiveMode::NonRecursive
     };
 
-    if let Err(e) = watcher.watch(Path::new(&path), mode) {
-        return (error(), e.to_string()).encode(env);
+    for path in &paths {
+        if let Err(e) = watcher.watch(Path::new(path), mode) {
+            return (error(), e.to_string()).encode(env);
+        }
     }
 
     let resource = ResourceArc::new(WatcherResource {

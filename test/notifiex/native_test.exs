@@ -27,7 +27,7 @@ defmodule Notifiex.NativeTest do
   # events, until one matches `pred` or `timeout` elapses. The continuous
   # writer defeats FSEvents' habit of dropping events that predate the armed
   # stream, without guessing a delay; inotify just matches on the first write.
-  defp until_event(write, pred, timeout \\ 8000) do
+  defp until_event(write, pred, timeout \\ 10_000) do
     writer = spawn(fn -> write_loop(write) end)
 
     try do
@@ -39,7 +39,7 @@ defmodule Notifiex.NativeTest do
 
   defp write_loop(write) do
     write.()
-    Process.sleep(200)
+    Process.sleep(100)
     write_loop(write)
   end
 
@@ -64,9 +64,17 @@ defmodule Notifiex.NativeTest do
 
   defp uniq, do: System.unique_integer([:positive])
 
+  # Start a watcher and release its OS stream when the test ends, so streams
+  # don't accumulate across the suite and saturate the backend.
+  defp start_watcher(paths, recursive) do
+    {:ok, res} = Native.watcher_create(self(), paths, recursive)
+    on_exit(fn -> Native.watcher_unwatch(res) end)
+    res
+  end
+
   @tag :tmp_dir
   test "T14: creating a file in the watched dir delivers an event for it", %{tmp_dir: dir} do
-    assert {:ok, _res} = Native.watcher_create(self(), dir, false)
+    start_watcher([dir], false)
     prefix = Path.join(dir, "a_")
 
     # notify's event *kinds* vary by platform (Create on macOS/FSEvents, but a
@@ -87,7 +95,7 @@ defmodule Notifiex.NativeTest do
     nested = Path.join(nr_sub, "b.txt")
 
     # non-recursive: arm on the root, then a nested change must NOT arrive
-    {:ok, _res_nr} = Native.watcher_create(self(), nr_root, false)
+    start_watcher([nr_root], false)
     arm!(nr_root)
     File.write!(nested, "x")
     assert refute_event(fn e -> nested in e.paths end)
@@ -96,7 +104,7 @@ defmodule Notifiex.NativeTest do
     rec_root = Path.join(dir, "rec")
     rec_sub = Path.join(rec_root, "sub")
     File.mkdir_p!(rec_sub)
-    {:ok, _res_r} = Native.watcher_create(self(), rec_root, true)
+    start_watcher([rec_root], true)
     nprefix = Path.join(rec_sub, "c_")
 
     assert until_event(
@@ -106,6 +114,29 @@ defmodule Notifiex.NativeTest do
   end
 
   test "T16: watcher_create on non-existent path returns {:error, _}" do
-    assert {:error, _reason} = Native.watcher_create(self(), "/no/such/notifiex/path", false)
+    assert {:error, _reason} = Native.watcher_create(self(), ["/no/such/notifiex/path"], false)
+  end
+
+  @tag :tmp_dir
+  test "T17: a single watcher delivers events for multiple watched paths", %{tmp_dir: dir} do
+    a = Path.join(dir, "a")
+    b = Path.join(dir, "b")
+    File.mkdir_p!(a)
+    File.mkdir_p!(b)
+
+    start_watcher([a, b], true)
+
+    pa = Path.join(a, "fa_")
+    pb = Path.join(b, "fb_")
+
+    assert until_event(
+             fn -> File.write!("#{pa}#{uniq()}.txt", "x") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, pa)) end
+           )
+
+    assert until_event(
+             fn -> File.write!("#{pb}#{uniq()}.txt", "y") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, pb)) end
+           )
   end
 end

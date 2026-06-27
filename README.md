@@ -54,13 +54,16 @@ environments build from source by default.
 ## Usage
 
 ```elixir
-# Start watching a directory. Events are sent to the calling process by default.
+# Start watching a directory (or a list of paths). Events go to the caller by default.
 {:ok, ref} =
   Notifiex.watch("/path/to/dir",
     recursive: true,
     filter: [:create, :remove],   # only these kinds; omit or use :all for everything
     debounce: 100                 # coalesce bursts within a 100ms window (0 = off)
   )
+
+# A single watcher can cover several paths:
+{:ok, ref} = Notifiex.watch(["/path/a", "/path/b"])
 
 # Receive events. The payload is ALWAYS a list of %Notifiex.Event{}.
 receive do

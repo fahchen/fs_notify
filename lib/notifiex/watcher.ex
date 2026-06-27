@@ -7,7 +7,7 @@ defmodule Notifiex.Watcher do
   (always a list). Supports kind filtering and debounce coalescing.
 
   Options:
-    * `:path` (required) — directory or file to watch
+    * `:path` (required) — a path or list of paths (directory or file) to watch
     * `:recursive` (default `true`)
     * `:subscriber` (default: the calling process)
     * `:filter` (default `:all`) — `:all` or a list of kinds to keep
@@ -38,10 +38,10 @@ defmodule Notifiex.Watcher do
 
   @impl true
   def init({opts, subscriber}) do
-    path = Keyword.fetch!(opts, :path)
+    paths = opts |> Keyword.fetch!(:path) |> List.wrap()
     recursive = Keyword.get(opts, :recursive, true)
 
-    case Native.watcher_create(self(), path, recursive) do
+    case Native.watcher_create(self(), paths, recursive) do
       {:ok, resource} ->
         {:ok,
          %{
