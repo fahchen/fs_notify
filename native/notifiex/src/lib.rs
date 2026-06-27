@@ -50,6 +50,15 @@ struct Event {
     paths: Vec<String>,
 }
 
+/// Watch options, decoded from the Elixir options map.
+#[derive(rustler::NifMap)]
+struct WatchOpts {
+    recursive: bool,
+    debounce: u64,
+    backend: String,
+    poll_interval: u64,
+}
+
 /// The live watch backend. Dropping either variant stops the OS watch + thread.
 ///
 /// The concrete watcher/debouncer types vary by chosen backend, so they are
@@ -225,11 +234,15 @@ fn watch<'a>(
     env: Env<'a>,
     pid: LocalPid,
     paths: Vec<String>,
-    recursive: bool,
-    debounce_ms: u64,
-    backend: String,
-    poll_interval_ms: u64,
+    opts: WatchOpts,
 ) -> rustler::Term<'a> {
+    let WatchOpts {
+        recursive,
+        debounce: debounce_ms,
+        backend,
+        poll_interval: poll_interval_ms,
+    } = opts;
+
     // FSEvents on macOS is inherently recursive; for NonRecursive we filter in
     // the callback so only events whose path's parent is a watched dir pass.
     let filter_roots: Option<Vec<PathBuf>> = if recursive {

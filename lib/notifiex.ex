@@ -40,19 +40,15 @@ defmodule Notifiex do
   @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, binary()}
   def watch(path, opts \\ []) do
     subscriber = Keyword.get(opts, :subscriber, self())
-    recursive = Keyword.get(opts, :recursive, true)
-    debounce = Keyword.get(opts, :debounce, 0)
-    backend = opts |> Keyword.get(:backend, :recommended) |> to_string()
-    poll_interval = Keyword.get(opts, :poll_interval, 0)
 
-    Notifiex.Native.watch(
-      subscriber,
-      List.wrap(path),
-      recursive,
-      debounce,
-      backend,
-      poll_interval
-    )
+    native_opts = %{
+      recursive: Keyword.get(opts, :recursive, true),
+      debounce: Keyword.get(opts, :debounce, 0),
+      backend: opts |> Keyword.get(:backend, :recommended) |> to_string(),
+      poll_interval: Keyword.get(opts, :poll_interval, 0)
+    }
+
+    Notifiex.Native.watch(subscriber, List.wrap(path), native_opts)
   end
 
   @doc """
