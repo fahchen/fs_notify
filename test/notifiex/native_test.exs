@@ -62,6 +62,22 @@ defmodule Notifiex.NativeTest do
                 detail |> Tuple.to_list() |> Enum.all?(&is_atom/1))
   end
 
+  @tag :tmp_dir
+  test "create, modify, and remove each deliver their kind", %{tmp_dir: dir} do
+    start_watcher!([dir], true)
+    file = Path.join(dir, "life_#{uniq()}.txt")
+
+    # Wait for each event before the next op so the backend doesn't coalesce them.
+    File.write!(file, "a")
+    assert_receive {:notifiex_event, %Notifiex.Event{kind: :create, paths: [^file]}}, 2000
+
+    File.write!(file, "b")
+    assert_receive {:notifiex_event, %Notifiex.Event{kind: :modify, paths: [^file]}}, 2000
+
+    File.rm!(file)
+    assert_receive {:notifiex_event, %Notifiex.Event{kind: :remove, paths: [^file]}}, 2000
+  end
+
   test "watch on non-existent path returns {:error, _}" do
     opts = %{recursive: false, debounce: 0, backend: :recommended, poll_interval: 0}
     assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], opts)

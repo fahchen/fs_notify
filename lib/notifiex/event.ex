@@ -10,7 +10,9 @@ defmodule Notifiex.Event do
   example `:create`+`:file`, `:modify`+`{:name, :both}`, `:access`+`{:open, :write}`.
 
   Note: notify reports different event kinds per platform, so do not rely on a
-  specific `kind`/`detail` for the same operation across OSes.
+  specific `kind`/`detail` for the same operation across OSes. A rename, for
+  example, may arrive as a reconciled `{:name, :both}` with `[from, to]`, or as
+  a separate `:remove` + `:create`, depending on the backend and debouncing.
   """
   use TypedStructor
 
