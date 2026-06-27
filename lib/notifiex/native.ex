@@ -20,7 +20,7 @@ defmodule Notifiex.Native do
     * `:backend` — `:recommended` (OS-native) or `:poll`
     * `:poll_interval` — poll interval in ms (`0` = notify default; poll only)
   """
-  @type opts :: %{
+  @type opts() :: %{
           recursive: boolean(),
           debounce: non_neg_integer(),
           backend: atom(),

@@ -16,7 +16,7 @@ defmodule Notifiex.Event do
   Top-level event category. This is the most important classification; the
   finer `t:detail/0` may or may not be available depending on the backend.
   """
-  @type kind :: :any | :access | :create | :modify | :remove | :other
+  @type kind() :: :any | :access | :create | :modify | :remove | :other
 
   @typedoc """
   Access mode for `:access` open/close events.
@@ -27,7 +27,7 @@ defmodule Notifiex.Event do
     * `:write` — opened for writing
     * `:other` — known but not otherwise representable
   """
-  @type access_mode :: :any | :execute | :read | :write | :other
+  @type access_mode() :: :any | :execute | :read | :write | :other
 
   @typedoc """
   Data change for `:modify` `{:data, _}` events.
@@ -37,7 +37,7 @@ defmodule Notifiex.Event do
     * `:content` — the data content changed
     * `:other` — known but not otherwise representable
   """
-  @type data_change :: :any | :size | :content | :other
+  @type data_change() :: :any | :size | :content | :other
 
   @typedoc """
   Metadata change for `:modify` `{:metadata, _}` events.
@@ -50,7 +50,7 @@ defmodule Notifiex.Event do
     * `:extended` — an extended attribute changed
     * `:other` — known but not otherwise representable
   """
-  @type metadata_kind ::
+  @type metadata_kind() ::
           :any | :access_time | :write_time | :permissions | :ownership | :extended | :other
 
   @typedoc """
@@ -62,7 +62,7 @@ defmodule Notifiex.Event do
     * `:both` — a single event carrying both `from` and `to` paths
     * `:other` — known but not otherwise representable
   """
-  @type rename_mode :: :any | :to | :from | :both | :other
+  @type rename_mode() :: :any | :to | :from | :both | :other
 
   @typedoc """
   Sub-kind under `t:kind/0`, mirroring notify-rs:
@@ -75,7 +75,7 @@ defmodule Notifiex.Event do
     * `{:metadata, t:metadata_kind/0}` — a `:modify` of metadata
     * `{:name, t:rename_mode/0}` — a `:modify` rename
   """
-  @type detail ::
+  @type detail() ::
           :any
           | :other
           | :file
