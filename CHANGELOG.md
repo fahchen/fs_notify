@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Precompiled NIFs via `rustler_precompiled` — no Rust toolchain required for
+  supported targets. Build from source with `NOTIFIEX_BUILD=1`.
+- CI workflow to cross-compile NIFs for macOS, Linux (gnu/musl), and Windows
+  across x86_64 and aarch64.
+
+## [0.1.0]
+
+### Added
+
+- Native filesystem watcher backed by notify-rs via Rustler.
+- `Notifiex.watch/2` and `Notifiex.unwatch/1` supervised public API.
+- `Notifiex.Watcher` GenServer with per-watcher recursive mode, event-kind
+  filtering, and debounce coalescing.
+- `Notifiex.Event` struct with coarse `kind` plus fine-grained `detail`.
+- Automatic native cleanup via Rustler resource `Drop` when the owning process
+  terminates.
+
+[Unreleased]: https://github.com/fahchen/notifiex/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/fahchen/notifiex/releases/tag/v0.1.0

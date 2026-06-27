@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  MIX_ENV: test
+
+jobs:
+  test:
+    name: CI (Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - elixir: "1.19.5"
+            otp: "26.2"
+          - elixir: "1.19.5"
+            otp: "27.3"
+          - elixir: "1.19.5"
+            otp: "28.3"
+            lint: lint
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup BEAM
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore deps + build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-
+
+      - name: Restore cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/notifiex/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('native/notifiex/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Fetch deps
+        run: mix deps.get
+
+      - name: Compile deps
+        run: mix deps.compile
+
+      - name: Check unused dependencies
+        if: ${{ matrix.lint }}
+        run: mix deps.unlock --check-unused
+
+      - name: Check formatting
+        if: ${{ matrix.lint }}
+        run: mix format --check-formatted
+
+      - name: Compile with warnings as errors
+        if: ${{ matrix.lint }}
+        run: mix compile --warnings-as-errors
+
+      - name: Credo
+        if: ${{ matrix.lint }}
+        run: mix credo --strict
+
+      - name: Restore PLT cache
+        if: ${{ matrix.lint }}
+        id: plt-cache
+        uses: actions/cache@v4
+        with:
+          path: _build/test/*.plt
+          key: plt-${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            plt-${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-
+
+      - name: Create PLTs
+        if: ${{ matrix.lint && steps.plt-cache.outputs.cache-hit != 'true' }}
+        run: mix dialyzer --plt
+
+      - name: Dialyzer
+        if: ${{ matrix.lint }}
+        run: mix dialyzer --format github
+
+      - name: Run tests
+        run: mix test
