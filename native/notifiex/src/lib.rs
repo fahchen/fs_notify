@@ -42,12 +42,13 @@ rustler::atoms! {
 }
 
 /// Event pushed to Elixir, encoded as the existing `%Notifiex.Event{}` struct.
+/// One is sent per affected path.
 #[derive(rustler::NifStruct)]
 #[module = "Notifiex.Event"]
 struct Event {
     kind: Atom,
     detail: Atom,
-    paths: Vec<String>,
+    path: String,
 }
 
 /// Watch options, decoded from the Elixir options map.
@@ -127,44 +128,40 @@ fn detail_atom(ek: &EventKind) -> Atom {
     }
 }
 
-fn build_event(event: &NotifyEvent) -> Event {
-    Event {
-        kind: kind_atom(&event.kind),
-        detail: detail_atom(&event.kind),
-        paths: event
-            .paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect(),
-    }
-}
-
-/// True when `event` should be forwarded under the current `filter_roots`.
+/// True when `path` should be forwarded under the current `filter_roots`.
 ///
 /// `None` (recursive mode) always forwards. `Some(roots)` (non-recursive)
-/// forwards only events whose path's parent is one of the watched roots, since
-/// macOS FSEvents is inherently recursive.
-fn should_forward(filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) -> bool {
+/// forwards only paths whose parent is one of the watched roots, since macOS
+/// FSEvents is inherently recursive.
+fn path_allowed(filter_roots: &Option<Vec<PathBuf>>, path: &Path) -> bool {
     match filter_roots {
         None => true,
-        Some(roots) => event.paths.iter().any(|p| {
-            p.parent()
-                .is_some_and(|parent| roots.iter().any(|r| r.as_path() == parent))
-        }),
+        Some(roots) => path
+            .parent()
+            .is_some_and(|parent| roots.iter().any(|r| r.as_path() == parent)),
     }
 }
 
-/// Filter `event` and, if it passes, send one `{:notifiex_event, %Event{}}`
-/// message to `pid`. Shared by both the raw and debounced handlers.
+/// Send one `{:notifiex_event, %Event{}}` message per allowed path in `event`.
+/// Shared by both the raw and debounced handlers.
 fn forward_event(pid: &LocalPid, filter_roots: &Option<Vec<PathBuf>>, event: &NotifyEvent) {
-    if !should_forward(filter_roots, event) {
-        return;
-    }
+    let kind = kind_atom(&event.kind);
+    let detail = detail_atom(&event.kind);
 
-    let mut msg_env = OwnedEnv::new();
-    let _ = msg_env.send_and_clear(pid, |env| {
-        (notifiex_event(), build_event(event)).encode(env)
-    });
+    for path in &event.paths {
+        if !path_allowed(filter_roots, path) {
+            continue;
+        }
+
+        let ev = Event {
+            kind,
+            detail,
+            path: path.to_string_lossy().into_owned(),
+        };
+
+        let mut msg_env = OwnedEnv::new();
+        let _ = msg_env.send_and_clear(pid, |env| (notifiex_event(), ev).encode(env));
+    }
 }
 
 /// Selected notify backend: the default OS backend or the polling watcher.

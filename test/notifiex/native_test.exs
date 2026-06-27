@@ -12,7 +12,7 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "a_#{uniq()}.txt")
     File.write!(file, "hi")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 2000
   end
 
   @tag :tmp_dir
@@ -24,7 +24,7 @@ defmodule Notifiex.NativeTest do
     arm!(dir)
     File.write!(nested, "x")
 
-    refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
+    refute_receive {:notifiex_event, %Notifiex.Event{path: ^nested}}, 1000
   end
 
   @tag :tmp_dir
@@ -38,7 +38,7 @@ defmodule Notifiex.NativeTest do
     nested = Path.join(sub, "c_#{uniq()}.txt")
     File.write!(nested, "y")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 2000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^nested}}, 2000
   end
 
   @tag :tmp_dir
@@ -63,7 +63,7 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "p_#{uniq()}.txt")
     File.write!(file, "x")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 3000
   end
 
   @tag :tmp_dir
@@ -77,12 +77,12 @@ defmodule Notifiex.NativeTest do
     arm!(a)
     file_a = Path.join(a, "fa_#{uniq()}.txt")
     File.write!(file_a, "x")
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file_a]}}, 2000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file_a}}, 2000
 
     arm!(b)
     file_b = Path.join(b, "fb_#{uniq()}.txt")
     File.write!(file_b, "y")
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file_b]}}, 2000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file_b}}, 2000
   end
 
   @tag :tmp_dir
@@ -93,6 +93,6 @@ defmodule Notifiex.NativeTest do
     file = Path.join(dir, "d_#{uniq()}.txt")
     File.write!(file, "x")
 
-    assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
+    assert_receive {:notifiex_event, %Notifiex.Event{path: ^file}}, 3000
   end
 end

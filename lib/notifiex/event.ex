@@ -2,9 +2,13 @@ defmodule Notifiex.Event do
   @moduledoc """
   A filesystem event delivered by a watcher.
 
-  `kind` is the coarse category; `detail` preserves the notify-rs subtype
-  (e.g. `:file`, `:folder`, `:data`, `:name`, `:metadata`). Built natively and
-  delivered as `{:notifiex_event, %Notifiex.Event{}}`.
+  One event is delivered per affected path as
+  `{:notifiex_event, %Notifiex.Event{}}`.
+
+  `kind` is the coarse category; `detail` preserves the notify-rs subtype under
+  that kind (e.g. `:create`+`:file`, `:modify`+`:name` for a rename,
+  `:remove`+`:folder`). Possible `detail` values: `:file`, `:folder`, `:data`,
+  `:name`, `:metadata`, `:any`.
 
   Note: notify reports different event kinds per platform, so do not rely on a
   specific `kind`/`detail` for the same operation across OSes.
@@ -17,6 +21,6 @@ defmodule Notifiex.Event do
   typed_structor do
     field :kind, kind(), enforce: true
     field :detail, term()
-    field :paths, [String.t()], default: []
+    field :path, String.t(), enforce: true
   end
 end
