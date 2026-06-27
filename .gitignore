@@ -26,6 +26,9 @@ notifiex-*.tar
 /native/notifiex/target/
 /priv/native/
 
+# Dialyzer PLT files.
+/priv/plts/
+
 
 # TDD workflow state files.
 .*.tdd

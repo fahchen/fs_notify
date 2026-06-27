@@ -15,7 +15,14 @@ defmodule Notifiex.MixProject do
       description: description(),
       package: package(),
       source_url: @source_url,
-      docs: docs()
+      docs: docs(),
+      dialyzer: [
+        plt_local_path: "priv/plts/notifiex.plt",
+        plt_core_path: "priv/plts/core.plt",
+        plt_add_apps: [:ex_unit, :mix],
+        ignore_warnings: ".dialyzer_ignore.exs"
+      ],
+      aliases: aliases()
     ]
   end
 
@@ -59,6 +66,19 @@ defmodule Notifiex.MixProject do
       main: "readme",
       source_ref: "v#{@version}",
       extras: ["README.md", "CHANGELOG.md", "LICENSE"]
+    ]
+  end
+
+  defp aliases do
+    [
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --check-unused",
+        "format",
+        "credo --strict",
+        "dialyzer",
+        "test"
+      ]
     ]
   end
 end
