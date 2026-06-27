@@ -19,12 +19,12 @@ defmodule NotifiexTest do
     test "delivers events to the calling process by default", %{tmp_dir: dir} do
       {:ok, ref} = Notifiex.watch(dir, recursive: false)
       on_exit(fn -> Notifiex.unwatch(ref) end)
-      prefix = Path.join(dir, "a_")
+      arm!(dir)
 
-      assert until_event(
-               fn -> File.write!("#{prefix}#{uniq()}.txt", "hi") end,
-               fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
-             )
+      file = Path.join(dir, "a_#{uniq()}.txt")
+      File.write!(file, "hi")
+
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
     end
 
     @tag :tmp_dir
@@ -32,13 +32,13 @@ defmodule NotifiexTest do
       relay = relay_events(self())
       {:ok, ref} = Notifiex.watch(dir, subscriber: relay, recursive: false)
       on_exit(fn -> Notifiex.unwatch(ref) end)
-      prefix = Path.join(dir, "sub_")
-
       # events go to `relay`, which forwards them back to this process
-      assert until_event(
-               fn -> File.write!("#{prefix}#{uniq()}.txt", "hi") end,
-               fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
-             )
+      arm!(dir)
+
+      file = Path.join(dir, "sub_#{uniq()}.txt")
+      File.write!(file, "hi")
+
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
     end
 
     @tag :tmp_dir
@@ -50,12 +50,12 @@ defmodule NotifiexTest do
 
       {:ok, ref} = Notifiex.watch([a, b], recursive: true)
       on_exit(fn -> Notifiex.unwatch(ref) end)
-      pb = Path.join(b, "f_")
+      arm!(b)
 
-      assert until_event(
-               fn -> File.write!("#{pb}#{uniq()}.txt", "x") end,
-               fn e -> Enum.any?(e.paths, &String.starts_with?(&1, pb)) end
-             )
+      file = Path.join(b, "f_#{uniq()}.txt")
+      File.write!(file, "x")
+
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 2000
     end
   end
 
@@ -67,12 +67,12 @@ defmodule NotifiexTest do
 
       {:ok, ref} = Notifiex.watch(dir, recursive: true)
       on_exit(fn -> Notifiex.unwatch(ref) end)
-      prefix = Path.join(sub, "n_")
+      arm!(sub)
 
-      assert until_event(
-               fn -> File.write!("#{prefix}#{uniq()}.txt", "x") end,
-               fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
-             )
+      nested = Path.join(sub, "n_#{uniq()}.txt")
+      File.write!(nested, "x")
+
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 2000
     end
 
     @tag :tmp_dir
@@ -86,7 +86,7 @@ defmodule NotifiexTest do
       arm!(dir)
       File.write!(nested, "x")
 
-      assert refute_event(fn e -> nested in e.paths end)
+      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^nested]}}, 1000
     end
   end
 
@@ -95,12 +95,12 @@ defmodule NotifiexTest do
     test "a debounced watch still delivers events", %{tmp_dir: dir} do
       {:ok, ref} = Notifiex.watch(dir, recursive: true, debounce: 200)
       on_exit(fn -> Notifiex.unwatch(ref) end)
-      prefix = Path.join(dir, "d_")
+      arm!(dir)
 
-      assert until_event(
-               fn -> File.write!("#{prefix}#{uniq()}.txt", "x") end,
-               fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
-             )
+      file = Path.join(dir, "d_#{uniq()}.txt")
+      File.write!(file, "x")
+
+      assert_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 3000
     end
   end
 
@@ -111,9 +111,9 @@ defmodule NotifiexTest do
       arm!(dir)
       assert :ok = Notifiex.unwatch(ref)
 
-      prefix = Path.join(dir, "after_")
-      File.write!("#{prefix}#{uniq()}.txt", "x")
-      assert refute_event(fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end)
+      file = Path.join(dir, "after_#{uniq()}.txt")
+      File.write!(file, "x")
+      refute_receive {:notifiex_event, %Notifiex.Event{paths: [^file]}}, 1000
     end
 
     @tag :tmp_dir
