@@ -1,15 +1,8 @@
 defmodule NotifiexTest do
   use ExUnit.Case, async: false
 
-  defp alive_children do
-    Notifiex.Supervisor
-    |> DynamicSupervisor.which_children()
-    |> Enum.map(fn {_, pid, _, _} -> pid end)
-    |> Enum.filter(&(is_pid(&1) and Process.alive?(&1)))
-  end
-
   @tag :tmp_dir
-  test "T11: watch/2 starts a supervised watcher and returns {:ok, ref}", %{tmp_dir: dir} do
+  test "watch/2 starts a supervised watcher and returns {:ok, ref}", %{tmp_dir: dir} do
     assert {:ok, ref} = Notifiex.watch(dir, recursive: false)
     assert is_pid(ref)
     assert ref in alive_children()
@@ -17,7 +10,7 @@ defmodule NotifiexTest do
   end
 
   @tag :tmp_dir
-  test "T12: unwatch/1 stops the watcher", %{tmp_dir: dir} do
+  test "unwatch/1 stops the watcher", %{tmp_dir: dir} do
     {:ok, ref} = Notifiex.watch(dir, recursive: false)
     mon = Process.monitor(ref)
 
@@ -27,7 +20,7 @@ defmodule NotifiexTest do
   end
 
   @tag :tmp_dir
-  test "T13: watcher under supervisor restarts after a crash", %{tmp_dir: dir} do
+  test "watcher under supervisor restarts after a crash", %{tmp_dir: dir} do
     {:ok, ref} = Notifiex.watch(dir, recursive: false)
     mon = Process.monitor(ref)
     Process.exit(ref, :kill)
@@ -44,5 +37,12 @@ defmodule NotifiexTest do
 
     assert is_pid(new_pid)
     on_exit(fn -> Notifiex.unwatch(new_pid) end)
+  end
+
+  defp alive_children do
+    Notifiex.Supervisor
+    |> DynamicSupervisor.which_children()
+    |> Enum.map(fn {_, pid, _, _} -> pid end)
+    |> Enum.filter(&(is_pid(&1) and Process.alive?(&1)))
   end
 end

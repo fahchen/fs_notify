@@ -6,7 +6,7 @@ defmodule Notifiex.EventTest do
   doctest Notifiex.Event
 
   describe "from_raw/1" do
-    test "T1: builds %Event{} from native raw map" do
+    test "builds %Event{} from native raw map" do
       raw = %{kind: :create, detail: :file, paths: ["/tmp/a.txt"]}
 
       assert %Event{kind: :create, detail: :file, paths: ["/tmp/a.txt"]} =
@@ -15,17 +15,17 @@ defmodule Notifiex.EventTest do
   end
 
   describe "matches?/2" do
-    test "T2: true when kind in filter list" do
+    test "true when kind in filter list" do
       event = %Event{kind: :create, detail: :file, paths: ["/tmp/a"]}
       assert Event.matches?(event, [:create, :remove])
     end
 
-    test "T3: false when kind excluded by filter" do
+    test "false when kind excluded by filter" do
       event = %Event{kind: :modify, detail: {:data, :content}, paths: ["/tmp/a"]}
       refute Event.matches?(event, [:create, :remove])
     end
 
-    test "T4: true when filter is :all or nil" do
+    test "true when filter is :all or nil" do
       event = %Event{kind: :modify, detail: :any, paths: ["/tmp/a"]}
       assert Event.matches?(event, :all)
       assert Event.matches?(event, nil)
