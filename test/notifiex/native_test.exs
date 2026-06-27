@@ -16,10 +16,9 @@ defmodule Notifiex.NativeTest do
   end
 
   @tag :tmp_dir
+  @fs ["sub"]
   test "non-recursive watcher ignores nested changes", %{tmp_dir: dir} do
-    sub = Path.join(dir, "sub")
-    File.mkdir_p!(sub)
-    nested = Path.join(sub, "b.txt")
+    nested = Path.join([dir, "sub", "b.txt"])
 
     start_watcher([dir], false)
     arm!(dir)
@@ -29,9 +28,9 @@ defmodule Notifiex.NativeTest do
   end
 
   @tag :tmp_dir
+  @fs ["sub"]
   test "recursive watcher reports nested changes", %{tmp_dir: dir} do
     sub = Path.join(dir, "sub")
-    File.mkdir_p!(sub)
 
     start_watcher([dir], true)
     arm!(sub)
@@ -47,11 +46,10 @@ defmodule Notifiex.NativeTest do
   end
 
   @tag :tmp_dir
+  @fs ["a", "b"]
   test "a single watcher delivers events for multiple watched paths", %{tmp_dir: dir} do
     a = Path.join(dir, "a")
     b = Path.join(dir, "b")
-    File.mkdir_p!(a)
-    File.mkdir_p!(b)
 
     start_watcher([a, b], true)
 

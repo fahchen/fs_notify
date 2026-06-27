@@ -13,11 +13,22 @@ defmodule Notifiex.FsWatchCase do
   using do
     quote do
       import Notifiex.FsWatchCase
+
+      # `@fs ["a", "sub/deep"]` pre-creates those dirs under `tmp_dir`.
+      ExUnit.Case.register_attribute(__MODULE__, :fs)
     end
   end
 
   import ExUnit.Assertions, only: [flunk: 1]
-  import ExUnit.Callbacks, only: [on_exit: 1]
+  import ExUnit.Callbacks, only: [on_exit: 1, setup: 2]
+
+  setup context do
+    if dir = context[:tmp_dir] do
+      for entry <- context.registered[:fs] || [], do: File.mkdir_p!(Path.join(dir, entry))
+    end
+
+    :ok
+  end
 
   def uniq, do: System.unique_integer([:positive])
 
