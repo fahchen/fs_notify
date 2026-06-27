@@ -34,6 +34,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache cargo + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native/notifiex -> target"
+          key: ${{ matrix.job.target }}
+
       - name: Extract crate version
         id: meta
         shell: bash
@@ -85,6 +91,21 @@ jobs:
       # the release to compute checksums.
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache deps + build
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-publish-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-publish-
+
+      - name: Cache cargo + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "native/notifiex -> target"
 
       - name: Fetch deps
         run: mix deps.get
