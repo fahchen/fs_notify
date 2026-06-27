@@ -127,17 +127,25 @@ mix docs
 
 ## Releasing
 
-Precompiled NIFs are cross-compiled in CI (`.github/workflows/release.yml`)
-using [`philss/rustler-precompiled-action`](https://github.com/philss/rustler-precompiled-action).
+`.github/workflows/release.yml` cross-compiles the NIFs with
+[`philss/rustler-precompiled-action`](https://github.com/philss/rustler-precompiled-action)
+and publishes to Hex, triggered when you **publish a GitHub release**.
 
-1. Bump the version in `mix.exs` and `native/notifiex/Cargo.toml`, update `CHANGELOG.md`.
-2. Tag and push: `git tag v0.1.0 && git push --tags`. CI builds every target and
-   attaches the artifacts to the GitHub release.
-3. Generate the checksum file from the published artifacts:
+Prerequisites: add a `HEX_API_KEY` repository secret (`mix hex.user key generate`).
+
+1. Bump the version in `mix.exs` and `native/notifiex/Cargo.toml` (keep them in
+   sync), update `CHANGELOG.md`, commit.
+2. Publish a GitHub release on tag `v<version>`:
    ```bash
-   mix rustler_precompiled.download Notifiex.Native --all --print
+   gh release create v0.1.0 --generate-notes
    ```
-4. Publish to Hex (the `checksum-*.exs` file is included in the package): `mix hex.publish`.
+3. On `release: published`, the workflow builds every target and uploads the
+   artifacts to that release, then a `publish_hex` job generates the checksum
+   file (`mix rustler_precompiled.download Notifiex.Native --all`) and runs
+   `mix hex.publish`.
+
+Pushes to `main` and PRs touching `native/**` build the targets too (no upload,
+no publish) to catch cross-compile breakage early.
 
 ## License
 
