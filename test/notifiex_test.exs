@@ -1,48 +1,66 @@
 defmodule NotifiexTest do
-  use ExUnit.Case, async: false
+  use Notifiex.FsWatchCase, async: false
+  @moduletag :integration
 
   @tag :tmp_dir
-  test "watch/2 starts a supervised watcher and returns {:ok, ref}", %{tmp_dir: dir} do
-    assert {:ok, ref} = Notifiex.watch(dir, recursive: false)
-    assert is_pid(ref)
-    assert ref in alive_children()
+  test "watch/2 delivers events to the calling process", %{tmp_dir: dir} do
+    {:ok, ref} = Notifiex.watch(dir, recursive: false)
     on_exit(fn -> Notifiex.unwatch(ref) end)
+    prefix = Path.join(dir, "a_")
+
+    assert until_event(
+             fn -> File.write!("#{prefix}#{uniq()}.txt", "hi") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end
+           )
   end
 
   @tag :tmp_dir
-  test "unwatch/1 stops the watcher", %{tmp_dir: dir} do
-    {:ok, ref} = Notifiex.watch(dir, recursive: false)
-    mon = Process.monitor(ref)
+  test "watch/2 accepts a list of paths", %{tmp_dir: dir} do
+    a = Path.join(dir, "a")
+    b = Path.join(dir, "b")
+    File.mkdir_p!(a)
+    File.mkdir_p!(b)
 
+    {:ok, ref} = Notifiex.watch([a, b], recursive: true)
+    on_exit(fn -> Notifiex.unwatch(ref) end)
+
+    pb = Path.join(b, "f_")
+
+    assert until_event(
+             fn -> File.write!("#{pb}#{uniq()}.txt", "x") end,
+             fn e -> Enum.any?(e.paths, &String.starts_with?(&1, pb)) end
+           )
+  end
+
+  @tag :tmp_dir
+  test "unwatch/1 stops delivery", %{tmp_dir: dir} do
+    {:ok, ref} = Notifiex.watch(dir, recursive: false)
+    arm!(dir)
     assert :ok = Notifiex.unwatch(ref)
-    assert_receive {:DOWN, ^mon, :process, ^ref, _}
-    refute ref in alive_children()
+
+    prefix = Path.join(dir, "after_")
+    File.write!("#{prefix}#{uniq()}.txt", "x")
+    assert refute_event(fn e -> Enum.any?(e.paths, &String.starts_with?(&1, prefix)) end)
   end
 
   @tag :tmp_dir
-  test "watcher under supervisor restarts after a crash", %{tmp_dir: dir} do
-    {:ok, ref} = Notifiex.watch(dir, recursive: false)
-    mon = Process.monitor(ref)
-    Process.exit(ref, :kill)
-    assert_receive {:DOWN, ^mon, :process, ^ref, :killed}
+  test "the watch stops when the subscriber process dies", %{tmp_dir: dir} do
+    test = self()
 
-    # supervisor restarts a fresh watcher (new pid)
-    new_pid =
-      Enum.reduce_while(1..50, nil, fn _, _ ->
-        case Enum.find(alive_children(), &(&1 != ref)) do
-          nil -> Process.sleep(10) && {:cont, nil}
-          pid -> {:halt, pid}
-        end
+    sub =
+      spawn(fn ->
+        {:ok, _ref} = Notifiex.watch(dir, recursive: false)
+        send(test, :watching)
+        Process.sleep(:infinity)
       end)
 
-    assert is_pid(new_pid)
-    on_exit(fn -> Notifiex.unwatch(new_pid) end)
-  end
+    assert_receive :watching
+    Process.exit(sub, :kill)
+    refute Process.alive?(sub)
 
-  defp alive_children do
-    Notifiex.Supervisor
-    |> DynamicSupervisor.which_children()
-    |> Enum.map(fn {_, pid, _, _} -> pid end)
-    |> Enum.filter(&(is_pid(&1) and Process.alive?(&1)))
+    # The native `down` callback ran on subscriber death; the VM stays healthy
+    # and new watches still work.
+    {:ok, ref} = Notifiex.watch(dir, recursive: false)
+    assert :ok = Notifiex.unwatch(ref)
   end
 end

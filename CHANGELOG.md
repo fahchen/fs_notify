@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Events are now pushed natively, one `{:notifiex_event, %Notifiex.Event{}}`
+  message per event (previously batched `{:notifiex_event, ref, [events]}` via
+  a GenServer).
+- Removed the `Notifiex.Watcher` GenServer, `Notifiex.Application`, and the
+  `DynamicSupervisor`, along with the `:filter` and `:debounce` options. The
+  watch is tied to the subscriber process and stops when it dies (native
+  process monitor) or when the returned reference is garbage-collected.
+
 ### Added
 
 - `Notifiex.watch/2` accepts a list of paths; a single watcher can cover

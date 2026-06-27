@@ -1,5 +1,5 @@
 defmodule Notifiex.NativeTest do
-  use ExUnit.Case, async: false
+  use Notifiex.FsWatchCase, async: false
   @moduletag :integration
 
   alias Notifiex.Native
@@ -45,8 +45,8 @@ defmodule Notifiex.NativeTest do
            )
   end
 
-  test "watcher_create on non-existent path returns {:error, _}" do
-    assert {:error, _reason} = Native.watcher_create(self(), ["/no/such/notifiex/path"], false)
+  test "watch on non-existent path returns {:error, _}" do
+    assert {:error, _reason} = Native.watch(self(), ["/no/such/notifiex/path"], false)
   end
 
   @tag :tmp_dir
@@ -70,73 +70,5 @@ defmodule Notifiex.NativeTest do
              fn -> File.write!("#{pb}#{uniq()}.txt", "y") end,
              fn e -> Enum.any?(e.paths, &String.starts_with?(&1, pb)) end
            )
-  end
-
-  defp now, do: System.monotonic_time(:millisecond)
-
-  defp uniq, do: System.unique_integer([:positive])
-
-  # Drain {:notifiex_raw, _} messages until one matches `pred` or `deadline`
-  # passes. Draining continuously (rather than polling a fixed window) avoids
-  # resonating with the backend's delivery latency.
-  defp await_event(pred, deadline) do
-    remaining = deadline - now()
-
-    if remaining <= 0 do
-      false
-    else
-      receive do
-        {:notifiex_raw, e} -> pred.(e) or await_event(pred, deadline)
-      after
-        remaining -> false
-      end
-    end
-  end
-
-  # Trigger `write` repeatedly from a helper process while the caller drains
-  # events, until one matches `pred` or `timeout` elapses. The continuous
-  # writer defeats FSEvents' habit of dropping events that predate the armed
-  # stream, without guessing a delay; inotify just matches on the first write.
-  defp until_event(write, pred, timeout \\ 10_000) do
-    writer = spawn(fn -> write_loop(write) end)
-
-    try do
-      await_event(pred, now() + timeout)
-    after
-      Process.exit(writer, :kill)
-    end
-  end
-
-  defp write_loop(write) do
-    write.()
-    Process.sleep(100)
-    write_loop(write)
-  end
-
-  # Assert no event matching `pred` arrives within `window` ms.
-  defp refute_event(pred, window \\ 1500) do
-    deadline = now() + window
-    not await_event(pred, deadline)
-  end
-
-  # Bring a watcher's stream live for `probe_dir` by writing a unique sentinel
-  # there until its event is observed. A unique path ignores stale mailbox
-  # messages from a previously-stopped watcher on the same directory.
-  defp arm!(probe_dir) do
-    sentinel = Path.join(probe_dir, ".notifiex_arm_#{System.unique_integer([:positive])}")
-
-    if until_event(fn -> File.write!(sentinel, "x") end, &(sentinel in &1.paths)) do
-      File.rm(sentinel)
-    else
-      flunk("watcher never armed")
-    end
-  end
-
-  # Start a watcher and release its OS stream when the test ends, so streams
-  # don't accumulate across the suite and saturate the backend.
-  defp start_watcher(paths, recursive) do
-    {:ok, res} = Native.watcher_create(self(), paths, recursive)
-    on_exit(fn -> Native.watcher_unwatch(res) end)
-    res
   end
 end

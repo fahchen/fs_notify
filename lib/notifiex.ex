@@ -2,42 +2,37 @@ defmodule Notifiex do
   @moduledoc """
   Filesystem watcher backed by notify-rs (via Rustler).
 
-  Watch one or more paths and receive events in your process as
-  `{:notifiex_event, watcher_ref, [%Notifiex.Event{}]}`.
+  Watch one or more paths and receive each filesystem event in your process as
+  `{:notifiex_event, %Notifiex.Event{}}` — one message per event.
 
-      {:ok, ref} = Notifiex.watch("/some/dir", recursive: true, filter: [:create, :remove], debounce: 100)
+      {:ok, ref} = Notifiex.watch("/some/dir", recursive: true)
       {:ok, ref} = Notifiex.watch(["/dir/a", "/dir/b"])
       receive do
-        {:notifiex_event, ^ref, events} -> handle(events)
+        {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} -> handle(kind, paths)
       end
       Notifiex.unwatch(ref)
-  """
 
-  alias Notifiex.Watcher
+  The watch is tied to the subscriber process: it stops automatically when that
+  process dies (and also if `ref` is garbage-collected). `unwatch/1` stops it
+  eagerly.
+  """
 
   @doc """
-  Start watching `path` (a path or a list of paths). Returns `{:ok, ref}` where
-  `ref` is the watcher pid.
+  Start watching `path` (a path or a list of paths).
 
-  Options are forwarded to `Notifiex.Watcher` (`:recursive`, `:filter`,
-  `:debounce`, `:subscriber`). `:subscriber` defaults to the calling process.
+  Returns `{:ok, ref}`; keep `ref` for as long as you want to watch. Options:
+
+    * `:recursive` (default `true`) — watch subdirectories
+    * `:subscriber` (default: the calling process) — process that receives events
   """
-  @spec watch(binary() | [binary()], keyword()) :: {:ok, pid()} | {:error, term()}
+  @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, term()}
   def watch(path, opts \\ []) do
-    opts =
-      opts
-      |> Keyword.put(:path, path)
-      |> Keyword.put_new(:subscriber, self())
-
-    DynamicSupervisor.start_child(Notifiex.Supervisor, {Watcher, opts})
+    subscriber = Keyword.get(opts, :subscriber, self())
+    recursive = Keyword.get(opts, :recursive, true)
+    Notifiex.Native.watch(subscriber, List.wrap(path), recursive)
   end
 
   @doc "Stop the watcher identified by `ref`."
-  @spec unwatch(pid()) :: :ok
-  def unwatch(ref) do
-    case DynamicSupervisor.terminate_child(Notifiex.Supervisor, ref) do
-      :ok -> :ok
-      {:error, :not_found} -> :ok
-    end
-  end
+  @spec unwatch(reference()) :: :ok
+  def unwatch(ref), do: Notifiex.Native.unwatch(ref)
 end

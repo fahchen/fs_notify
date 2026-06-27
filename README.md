@@ -12,13 +12,13 @@ into the BEAM.
 ## Features
 
 - Native, low-overhead watching via notify-rs (no polling).
-- Events delivered straight to a subscriber process as plain messages.
-- Per-watcher configuration: recursive mode, event-kind filter, debounce.
+- Each event is delivered straight to a subscriber process as
+  `{:notifiex_event, %Notifiex.Event{}}` — one message per event.
+- Watch one path or many with a single watcher; recursive or not.
 - Fine-grained event kinds (`:create`, `:modify`, `:remove`, `:access`,
   `:other`) with the notify subtype preserved in `detail`.
-- Automatic cleanup: when a watcher process dies, the native watcher is
-  dropped and the OS handle released — no leaks, even on crash.
-- Supervised lifecycle through a `DynamicSupervisor`.
+- Automatic cleanup: the OS watch stops when the subscriber process dies (or
+  the returned reference is garbage-collected) — no leaks, even on crash.
 
 ## Installation
 
@@ -55,65 +55,59 @@ environments build from source by default.
 
 ```elixir
 # Start watching a directory (or a list of paths). Events go to the caller by default.
-{:ok, ref} =
-  Notifiex.watch("/path/to/dir",
-    recursive: true,
-    filter: [:create, :remove],   # only these kinds; omit or use :all for everything
-    debounce: 100                 # coalesce bursts within a 100ms window (0 = off)
-  )
+{:ok, ref} = Notifiex.watch("/path/to/dir", recursive: true)
 
 # A single watcher can cover several paths:
 {:ok, ref} = Notifiex.watch(["/path/a", "/path/b"])
 
-# Receive events. The payload is ALWAYS a list of %Notifiex.Event{}.
+# Receive events — one message per event.
 receive do
-  {:notifiex_event, ^ref, events} ->
-    for %Notifiex.Event{kind: kind, paths: paths} <- events do
-      IO.inspect({kind, paths})
-    end
+  {:notifiex_event, %Notifiex.Event{kind: kind, paths: paths}} ->
+    IO.inspect({kind, paths})
 end
 
-# Stop watching. Optional — the native watcher also stops automatically once the
-# watcher process terminates for any reason.
+# Stop watching. Optional — the native watch also stops automatically when the
+# subscriber process dies or `ref` is garbage-collected.
 Notifiex.unwatch(ref)
 ```
 
+Keep `ref` for as long as you want to watch; the watch is tied to the
+subscriber process.
+
 ### Message shape
 
-Events arrive as:
+Each event arrives as its own message:
 
 ```elixir
-{:notifiex_event, watcher_ref, [%Notifiex.Event{kind: kind, detail: detail, paths: paths}]}
+{:notifiex_event, %Notifiex.Event{kind: kind, detail: detail, paths: paths}}
 ```
 
-- `watcher_ref` — the watcher pid returned by `Notifiex.watch/2`.
-- `kind` — coarse category used for filtering: `:create | :modify | :remove | :access | :other`.
+- `kind` — coarse category: `:create | :modify | :remove | :access | :other`.
 - `detail` — notify subtype (e.g. `:file`, `:folder`, `:data`, `:name`, `:metadata`, `:any`).
-- `paths` — list of affected paths as binaries.
+- `paths` — affected paths as binaries.
+
+> notify reports different event kinds per platform, so do not rely on a
+> specific `kind`/`detail` for the same operation across OSes.
 
 ### Options
 
 | Option        | Default          | Description                                              |
 | ------------- | ---------------- | ------------------------------------------------------- |
 | `:recursive`  | `true`           | Watch subdirectories recursively.                       |
-| `:filter`     | `:all`           | `:all` or a list of kinds to keep; others are dropped.  |
-| `:debounce`   | `0`              | Window in ms to coalesce bursts into one batch message. |
 | `:subscriber` | calling process  | Process that receives `{:notifiex_event, ...}` messages.|
 
 ## How it works
 
 ```
-notify-rs thread  --{:notifiex_raw, ...}-->  Notifiex.Watcher (GenServer)
-                                                  |  map -> %Event{}, filter by kind, debounce
-                                                  v
-                                        subscriber  <-- {:notifiex_event, ref, [events]}
+notify-rs thread  --{:notifiex_event, %Event{}}-->  subscriber process
 ```
 
-The native `RecommendedWatcher` is held inside a Rustler resource owned by the
-`Notifiex.Watcher` GenServer. Kind mapping happens in Rust; filtering and
-debounce live in Elixir (deterministic and easy to test). When all Elixir
-references to the resource vanish (the GenServer stops or crashes), the
-resource is garbage-collected and its `Drop` impl stops the OS watch.
+The native `RecommendedWatcher` is held inside a Rustler resource. Events are
+mapped to `%Notifiex.Event{}` in Rust and pushed directly to the subscriber,
+one message per event. The resource monitors the subscriber: when it dies (or
+when the resource is garbage-collected), `notify` is dropped and the OS watch
+stops. There is no GenServer in the path — no filtering, debounce, or
+supervision; do that in your own process if you need it.
 
 ## Development
 

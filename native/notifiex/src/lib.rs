@@ -1,25 +1,23 @@
 //! Rustler NIF backing `Notifiex` — wraps a notify-rs `RecommendedWatcher` and
 //! forwards filesystem events to an Elixir process as
-//! `{:notifiex_raw, %{kind, detail, paths}}` messages.
+//! `{:notifiex_event, %Notifiex.Event{kind, detail, paths}}` messages, one
+//! message per notify event.
 //!
-//! The watcher is held inside a [`WatcherResource`]; dropping that resource
-//! (when the owning Elixir process is garbage-collected) stops the OS watch.
+//! The watcher is held inside a [`WatcherResource`]. The OS watch is stopped
+//! when either the subscriber process dies (via process monitor / `down`) or
+//! the resource is garbage-collected (via `Drop`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use notify::event::{CreateKind, ModifyKind, RemoveKind};
-use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use rustler::{Encoder, Env, LocalPid, OwnedEnv, Resource, ResourceArc, Term};
+use notify::{Config, Event as NotifyEvent, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use rustler::{Atom, Encoder, Env, LocalPid, Monitor, OwnedEnv, Resource, ResourceArc};
 
 rustler::atoms! {
     ok,
     error,
-    notifiex_raw,
-    // map keys
-    kind,
-    detail,
-    paths,
+    notifiex_event,
     // kind values
     create,
     modify,
@@ -35,74 +33,92 @@ rustler::atoms! {
     any,
 }
 
+/// Event pushed to Elixir, encoded as the existing `%Notifiex.Event{}` struct.
+#[derive(rustler::NifStruct)]
+#[module = "Notifiex.Event"]
+struct Event {
+    kind: Atom,
+    detail: Atom,
+    paths: Vec<String>,
+}
+
 /// Resource holding the live watcher. Dropping it stops the OS watch + thread.
 struct WatcherResource {
     watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
-#[rustler::resource_impl]
-impl Resource for WatcherResource {}
-
-impl Drop for WatcherResource {
-    fn drop(&mut self) {
-        // On GC of the last Elixir ref, drop the watcher to stop watching.
+impl WatcherResource {
+    /// Take and drop the underlying watcher, stopping the OS watch + thread.
+    fn stop(&self) {
         if let Ok(mut guard) = self.watcher.lock() {
             let _ = guard.take();
         }
     }
 }
 
-fn kind_atom<'a>(env: Env<'a>, ek: &EventKind) -> Term<'a> {
-    match ek {
-        EventKind::Create(_) => create().encode(env),
-        EventKind::Modify(_) => modify().encode(env),
-        EventKind::Remove(_) => remove().encode(env),
-        EventKind::Access(_) => access().encode(env),
-        _ => other().encode(env),
+#[rustler::resource_impl]
+impl Resource for WatcherResource {
+    const IMPLEMENTS_DOWN: bool = true;
+
+    /// Called when the monitored subscriber process dies: stop watching.
+    fn down<'a>(&'a self, _env: Env<'a>, _pid: LocalPid, _monitor: Monitor) {
+        self.stop();
     }
 }
 
-fn detail_atom<'a>(env: Env<'a>, ek: &EventKind) -> Term<'a> {
-    match ek {
-        EventKind::Create(CreateKind::File) => file().encode(env),
-        EventKind::Create(CreateKind::Folder) => folder().encode(env),
-        EventKind::Modify(ModifyKind::Data(_)) => data().encode(env),
-        EventKind::Modify(ModifyKind::Name(_)) => name().encode(env),
-        EventKind::Modify(ModifyKind::Metadata(_)) => metadata().encode(env),
-        EventKind::Remove(RemoveKind::File) => file().encode(env),
-        EventKind::Remove(RemoveKind::Folder) => folder().encode(env),
-        _ => any().encode(env),
+impl Drop for WatcherResource {
+    fn drop(&mut self) {
+        // GC fallback: on drop of the last Elixir ref, stop watching.
+        self.stop();
     }
 }
 
-fn encode_event<'a>(env: Env<'a>, event: &Event) -> Term<'a> {
-    let path_terms: Vec<Term<'a>> = event
-        .paths
-        .iter()
-        .map(|p| p.to_string_lossy().encode(env))
-        .collect();
-
-    let mut map = Term::map_new(env);
-    map = map.map_put(kind(), kind_atom(env, &event.kind)).unwrap();
-    map = map
-        .map_put(detail(), detail_atom(env, &event.kind))
-        .unwrap();
-    map = map.map_put(paths(), path_terms.encode(env)).unwrap();
-    map
+fn kind_atom(ek: &EventKind) -> Atom {
+    match ek {
+        EventKind::Create(_) => create(),
+        EventKind::Modify(_) => modify(),
+        EventKind::Remove(_) => remove(),
+        EventKind::Access(_) => access(),
+        _ => other(),
+    }
 }
 
-/// Create a watcher over `paths`, sending events to `pid`.
+fn detail_atom(ek: &EventKind) -> Atom {
+    match ek {
+        EventKind::Create(CreateKind::File) | EventKind::Remove(RemoveKind::File) => file(),
+        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => folder(),
+        EventKind::Modify(ModifyKind::Data(_)) => data(),
+        EventKind::Modify(ModifyKind::Name(_)) => name(),
+        EventKind::Modify(ModifyKind::Metadata(_)) => metadata(),
+        _ => any(),
+    }
+}
+
+fn build_event(event: &NotifyEvent) -> Event {
+    Event {
+        kind: kind_atom(&event.kind),
+        detail: detail_atom(&event.kind),
+        paths: event
+            .paths
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+    }
+}
+
+/// Create a watcher over `paths`, sending one `{:notifiex_event, %Notifiex.Event{}}`
+/// message per event to `pid`.
 ///
 /// Returns `{:ok, resource}` or `{:error, reason}`. With `recursive = false`,
 /// events are filtered to those whose parent is one of the watched dirs
 /// (macOS FSEvents is inherently recursive).
 #[rustler::nif]
-fn watcher_create<'a>(
+fn watch<'a>(
     env: Env<'a>,
     pid: LocalPid,
     paths: Vec<String>,
     recursive: bool,
-) -> Term<'a> {
+) -> rustler::Term<'a> {
     // FSEvents on macOS is inherently recursive; for NonRecursive we filter in
     // the callback so only events whose path's parent is a watched dir pass.
     let filter_roots: Option<Vec<PathBuf>> = if recursive {
@@ -111,7 +127,7 @@ fn watcher_create<'a>(
         Some(paths.iter().map(PathBuf::from).collect())
     };
 
-    let handler = move |res: notify::Result<Event>| {
+    let handler = move |res: notify::Result<NotifyEvent>| {
         let event = match res {
             Ok(ev) => ev,
             Err(_) => return,
@@ -130,15 +146,13 @@ fn watcher_create<'a>(
 
         let mut msg_env = OwnedEnv::new();
         let _ = msg_env.send_and_clear(&pid, |env| {
-            (notifiex_raw(), encode_event(env, &event)).encode(env)
+            (notifiex_event(), build_event(&event)).encode(env)
         });
     };
 
     let mut watcher = match RecommendedWatcher::new(handler, Config::default()) {
         Ok(w) => w,
-        Err(e) => {
-            return (error(), e.to_string()).encode(env);
-        }
+        Err(e) => return (error(), e.to_string()).encode(env),
     };
 
     let mode = if recursive {
@@ -157,15 +171,16 @@ fn watcher_create<'a>(
         watcher: Mutex::new(Some(watcher)),
     });
 
+    // Stop the watch automatically if the subscriber process dies.
+    let _ = env.monitor(&resource, &pid);
+
     (ok(), resource).encode(env)
 }
 
 /// Eagerly stop a watcher by dropping the underlying `RecommendedWatcher`.
 #[rustler::nif]
-fn watcher_unwatch(resource: ResourceArc<WatcherResource>) -> rustler::Atom {
-    if let Ok(mut guard) = resource.watcher.lock() {
-        let _ = guard.take();
-    }
+fn unwatch(resource: ResourceArc<WatcherResource>) -> Atom {
+    resource.stop();
     ok()
 }
 
