@@ -1,0 +1,4 @@
+# Forward RUSTFLAGS into the cross build container (needed so musl targets can
+# disable crt-static and produce a dynamic cdylib NIF).
+[build.env]
+passthrough = ["RUSTFLAGS"]

@@ -25,8 +25,8 @@ jobs:
           - { target: x86_64-apple-darwin, os: macos-13 }
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04, use-cross: true }
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
           - { target: x86_64-pc-windows-msvc, os: windows-2022 }
           - { target: x86_64-pc-windows-gnu, os: windows-2022 }
 
@@ -41,6 +41,10 @@ jobs:
       - name: Build precompiled NIF
         id: build
         uses: philss/rustler-precompiled-action@v1.1.5
+        env:
+          # musl links statically by default, which can't produce a cdylib NIF;
+          # disable crt-static so cross builds a dynamic library.
+          RUSTFLAGS: ${{ matrix.job.rustflags }}
         with:
           project-name: notifiex
           project-version: ${{ steps.meta.outputs.version }}
