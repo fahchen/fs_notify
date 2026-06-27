@@ -12,7 +12,29 @@ defmodule Notifiex.Native do
     force_build: System.get_env("NOTIFIEX_BUILD") in ["1", "true"] or Mix.env() != :prod,
     nif_versions: ["2.15"]
 
+  @doc """
+  Start a native watcher over `paths`, sending one
+  `{:notifiex_event, %Notifiex.Event{}}` message per event to `pid`.
+
+  `debounce_ms` of `0` uses the raw watcher; a positive value coalesces events
+  natively. Returns `{:ok, resource}` or `{:error, reason}`.
+
+  ## Examples
+
+      {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], true, 0)
+  """
+  @spec watch(pid(), [binary()], boolean(), non_neg_integer()) ::
+          {:ok, reference()} | {:error, binary()}
   def watch(_pid, _paths, _recursive, _debounce_ms), do: :erlang.nif_error(:nif_not_loaded)
 
+  @doc """
+  Stop a native watcher, releasing its OS handle.
+
+  ## Examples
+
+      {:ok, ref} = Notifiex.Native.watch(self(), ["/tmp/dir"], true, 0)
+      :ok = Notifiex.Native.unwatch(ref)
+  """
+  @spec unwatch(reference()) :: :ok
   def unwatch(_resource), do: :erlang.nif_error(:nif_not_loaded)
 end

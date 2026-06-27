@@ -26,6 +26,11 @@ defmodule Notifiex do
     * `:subscriber` (default: the calling process) — process that receives events
     * `:debounce` (default `0`) — coalesce events over this many ms (notify-rs
       debouncer); `0` disables debouncing
+
+  ## Examples
+
+      {:ok, ref} = Notifiex.watch("/tmp/dir", recursive: true)
+      {:ok, ref} = Notifiex.watch(["/tmp/a", "/tmp/b"], debounce: 100)
   """
   @spec watch(binary() | [binary()], keyword()) :: {:ok, reference()} | {:error, binary()}
   def watch(path, opts \\ []) do
@@ -35,7 +40,14 @@ defmodule Notifiex do
     Notifiex.Native.watch(subscriber, List.wrap(path), recursive, debounce)
   end
 
-  @doc "Stop the watcher identified by `ref`."
+  @doc """
+  Stop the watcher identified by `ref`.
+
+  ## Examples
+
+      {:ok, ref} = Notifiex.watch("/tmp/dir")
+      :ok = Notifiex.unwatch(ref)
+  """
   @spec unwatch(reference()) :: :ok
   def unwatch(ref), do: Notifiex.Native.unwatch(ref)
 end
