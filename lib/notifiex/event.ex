@@ -18,9 +18,19 @@ defmodule Notifiex.Event do
   @typedoc "Coarse event category."
   @type kind :: :create | :modify | :remove | :access | :other
 
+  @typedoc """
+  notify-rs subtype under `kind`:
+
+    * `:file` / `:folder` — a `:create`/`:remove` of a file or directory
+    * `:data` / `:metadata` — a `:modify` of contents or metadata
+    * `:name` — a `:modify` rename
+    * `:any` — backend reported no finer subtype
+  """
+  @type detail :: :file | :folder | :data | :name | :metadata | :any
+
   typed_structor do
     field :kind, kind(), enforce: true
-    field :detail, term()
+    field :detail, detail(), enforce: true
     field :path, String.t(), enforce: true
   end
 end
