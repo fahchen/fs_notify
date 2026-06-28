@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-06-28
+
+### Fixed
+
+- Pinned `rustler_precompiled` `:targets` to the platforms the release
+  workflow builds, so checksum generation no longer 404s on unbuilt targets
+  (FreeBSD, riscv64, arm-gnueabihf). Unblocks publishing to Hex.
+
 ## [0.1.1] - 2026-06-28
 
 ### Fixed
@@ -38,6 +46,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI cross-compiles NIFs (macOS, Linux gnu/musl, Windows; x86_64 and aarch64)
   and publishes to Hex when a GitHub release is published.
 
-[Unreleased]: https://github.com/fahchen/fs_notify/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/fahchen/fs_notify/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/fahchen/fs_notify/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fahchen/fs_notify/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fahchen/fs_notify/releases/tag/v0.1.0
