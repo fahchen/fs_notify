@@ -10,7 +10,20 @@ defmodule FsNotify.Native do
     # Build from source for non-prod (our repo, contributors) or when explicitly
     # asked; consumers in :prod download the precompiled NIF for their target.
     force_build: System.get_env("FS_NOTIFY_BUILD") in ["1", "true"] or Mix.env() != :prod,
-    nif_versions: ["2.15", "2.16", "2.17"]
+    nif_versions: ["2.15", "2.16", "2.17"],
+    # Pin to the targets the release workflow actually builds; the default set
+    # includes targets we don't ship (freebsd, riscv64, arm-gnueabihf), which
+    # would 404 during `rustler_precompiled.download --all`.
+    targets: ~w(
+      aarch64-apple-darwin
+      x86_64-apple-darwin
+      aarch64-unknown-linux-gnu
+      x86_64-unknown-linux-gnu
+      aarch64-unknown-linux-musl
+      x86_64-unknown-linux-musl
+      x86_64-pc-windows-gnu
+      x86_64-pc-windows-msvc
+    )
 
   @typedoc """
   Options map for `watch/3`. All keys are required:
