@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-06-28
+
+### Fixed
+
+- Repaired the precompiled-NIF release pipeline: the retired `macos-13` Intel
+  runner left `x86_64-apple-darwin` stuck in the queue. It is now
+  cross-compiled on the Apple Silicon runner, runner images and actions are
+  refreshed, and builds only trigger on native changes.
+
+### Changed
+
+- Precompiled NIFs are now built for NIF versions 2.15, 2.16, and 2.17.
+
 ## [0.1.0] - 2026-06-28
 
 ### Added
@@ -25,5 +38,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI cross-compiles NIFs (macOS, Linux gnu/musl, Windows; x86_64 and aarch64)
   and publishes to Hex when a GitHub release is published.
 
-[Unreleased]: https://github.com/fahchen/fs_notify/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fahchen/fs_notify/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/fahchen/fs_notify/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fahchen/fs_notify/releases/tag/v0.1.0
