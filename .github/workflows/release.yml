@@ -3,6 +3,9 @@ name: Build precompiled NIFs
 on:
   push:
     branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/release.yml"
   pull_request:
     paths:
       - "native/**"
@@ -10,6 +13,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+
+# Cancel superseded push/PR builds; release tags get their own group, so a
+# main push never cancels an in-flight release.
+concurrency:
+  group: precompile-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build_release:
@@ -20,19 +29,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nif: ["2.15"]
+        nif: ["2.15", "2.16", "2.17"]
         job:
           - { target: aarch64-apple-darwin, os: macos-15 }
-          - { target: x86_64-apple-darwin, os: macos-13 }
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04, use-cross: true }
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-22.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
-          - { target: x86_64-pc-windows-msvc, os: windows-2022 }
-          - { target: x86_64-pc-windows-gnu, os: windows-2022 }
+          # x86_64 cross-compiled on the Apple Silicon runner: the Intel
+          # macos-13 image was retired, so build it via the native toolchain.
+          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04, use-cross: true }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04, use-cross: true, rustflags: "-C target-feature=-crt-static" }
+          - { target: x86_64-pc-windows-msvc, os: windows-2025 }
+          - { target: x86_64-pc-windows-gnu, os: windows-2025 }
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: Add Rust target
+        shell: bash
+        run: rustup target add ${{ matrix.job.target }}
 
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
@@ -61,13 +76,13 @@ jobs:
           use-cross: ${{ matrix.job.use-cross }}
 
       - name: Upload to GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: github.event_name == 'release'
         with:
           files: ${{ steps.build.outputs.file-path }}
 
       - name: Upload as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build.outputs.file-name }}
           path: ${{ steps.build.outputs.file-path }}
@@ -76,9 +91,9 @@ jobs:
     name: Publish to Hex
     needs: build_release
     if: github.event_name == 'release'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup BEAM
         uses: erlef/setup-beam@v1
@@ -93,7 +108,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache deps + build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             deps

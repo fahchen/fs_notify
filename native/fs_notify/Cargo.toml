@@ -9,6 +9,14 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-rustler = "0.38"
+# Drop rustler's default nif_version pin; the precompile action selects the
+# target NIF version per job via the `nif_version_*` features below.
+rustler = { version = "0.38", default-features = false, features = ["derive"] }
 notify = "8"
 notify-debouncer-full = "0.5.0"
+
+[features]
+default = ["nif_version_2_15"]
+nif_version_2_15 = ["rustler/nif_version_2_15"]
+nif_version_2_16 = ["rustler/nif_version_2_16"]
+nif_version_2_17 = ["rustler/nif_version_2_17"]
