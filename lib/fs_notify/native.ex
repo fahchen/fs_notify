@@ -10,7 +10,7 @@ defmodule FsNotify.Native do
     # Build from source for non-prod (our repo, contributors) or when explicitly
     # asked; consumers in :prod download the precompiled NIF for their target.
     force_build: System.get_env("FS_NOTIFY_BUILD") in ["1", "true"] or Mix.env() != :prod,
-    nif_versions: ["2.17"]
+    nif_versions: ["2.15", "2.16", "2.17"]
 
   @typedoc """
   Options map for `watch/3`. All keys are required:

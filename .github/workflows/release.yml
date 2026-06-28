@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nif: ["2.17"]
+        nif: ["2.15", "2.16", "2.17"]
         job:
           - { target: aarch64-apple-darwin, os: macos-15 }
           # x86_64 cross-compiled on the Apple Silicon runner: the Intel
